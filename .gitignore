@@ -13,6 +13,7 @@
 
 # Code coverage profiles and other test artifacts
 *.out
+out/
 coverage.*
 *.coverprofile
 profile.cov
@@ -28,5 +29,5 @@ go.work.sum
 .env
 
 # Editor/IDE
-# .idea/
-# .vscode/
+.idea/
+.vscode/
