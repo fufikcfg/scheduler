@@ -1,0 +1,53 @@
+package logger
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+)
+
+type Logger struct {
+	*zap.Logger
+	file *os.File
+}
+
+func NewLogger(config Config) (*Logger, error) {
+	zapLevel := zap.NewAtomicLevel()
+	if err := zapLevel.UnmarshalText([]byte(config.Level)); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal level: %w", err)
+	}
+
+	if err := os.MkdirAll(config.Path, 0755); err != nil {
+		return nil, fmt.Errorf("failed to create directory: %w", err)
+	}
+
+	timestamp := time.Now().UTC().Format("02.01.2006")
+	logFilePath := filepath.Join(
+		config.Path,
+		fmt.Sprintf("%s.log", timestamp),
+	)
+
+	logFIle, err := os.OpenFile(logFilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open log file: %w", err)
+	}
+	zapConfig := zap.NewDevelopmentEncoderConfig()
+	zapConfig.EncodeTime = zapcore.TimeEncoderOfLayout("2006-01-02 15:04:05.000")
+
+	zapEncoder := zapcore.NewConsoleEncoder(zapConfig)
+	core := zapcore.NewTee(
+		zapcore.NewCore(zapEncoder, zapcore.AddSync(os.Stdout), zapLevel),
+		zapcore.NewCore(zapEncoder, zapcore.AddSync(logFIle), zapLevel),
+	)
+
+	zapLogger := zap.New(core, zap.AddCaller())
+
+	return &Logger{
+		Logger: zapLogger,
+		file:   logFIle,
+	}, nil
+}
