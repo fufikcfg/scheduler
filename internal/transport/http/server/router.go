@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/fufikcfg/scheduler/internal/transport/http/middleware"
 	"github.com/go-chi/chi/v5"
@@ -10,14 +11,17 @@ import (
 
 type Router struct {
 	chi.Router
+	prefix      string
 	middlewares []middleware.Middleware
 }
 
 func NewRouter(
+	prefix string,
 	middleware []middleware.Middleware,
 ) *Router {
 	return &Router{
 		chi.NewRouter(),
+		prefix,
 		middleware,
 	}
 }
@@ -29,7 +33,7 @@ func (r *Router) RegisterRoutes(routes []Route) {
 }
 
 func (r *Router) registerSingle(route Route) {
-	path := fmt.Sprintf("/%s%s", route.Version, route.Path)
+	path := fmt.Sprintf("/%s/%s%s", r.getPrefix(), route.Version, route.Path)
 
 	var middlewares []func(http.Handler) http.Handler
 	for _, defaultMiddlewares := range r.middlewares {
@@ -47,4 +51,8 @@ func (r *Router) registerSingle(route Route) {
 	} else {
 		r.Method(route.Method, path, route.Module)
 	}
+}
+
+func (r *Router) getPrefix() string {
+	return strings.ReplaceAll(r.prefix, "/", "")
 }

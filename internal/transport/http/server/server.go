@@ -24,7 +24,7 @@ func NewServer(
 	config Config,
 	logger *logger.Logger,
 ) *Server {
-	router := NewRouter(middleware.GetMiddlewares(logger))
+	router := NewRouter("api", middleware.GetMiddlewares(logger))
 	return &Server{
 		config: config,
 		logger: logger,

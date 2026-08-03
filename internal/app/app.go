@@ -19,6 +19,5 @@ func (a *App) Run(ctx context.Context) error {
 
 func (a *App) Close() {
 	a.logger.Info("Stopping server")
-
 	_ = a.logger.Sync()
 }
