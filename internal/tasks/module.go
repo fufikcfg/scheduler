@@ -8,8 +8,7 @@ import (
 )
 
 type HTTPModule struct {
-	HTTPHandler *http.TasksHandler
-	Routes      []server.Route
+	Routes []server.Route
 }
 
 func NewHTTPModule() (*HTTPModule, error) {
@@ -17,7 +16,6 @@ func NewHTTPModule() (*HTTPModule, error) {
 	tasksServ := service.NewTasksService(tasksRepo)
 	tasksHandler := http.NewTasksHandler(tasksServ)
 	return &HTTPModule{
-		HTTPHandler: tasksHandler,
-		Routes:      tasksHandler.Routes(),
+		Routes: tasksHandler.Routes(),
 	}, nil
 }

@@ -11,3 +11,6 @@ env:
 
 sqlite:
 	@./scripts/sqlite.sh
+
+migrate:
+	@goose -dir migrations sqlite3 ./storage/scheduler.db up
