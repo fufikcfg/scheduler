@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	lite "github.com/fufikcfg/scheduler/internal/repository/sqlite"
 	"github.com/fufikcfg/scheduler/internal/tasks/repository/sqlite"
 	"github.com/fufikcfg/scheduler/internal/tasks/service"
 	"github.com/fufikcfg/scheduler/internal/tasks/transport/http"
@@ -11,8 +12,8 @@ type HTTPModule struct {
 	Routes []server.Route
 }
 
-func NewHTTPModule() (*HTTPModule, error) {
-	tasksRepo := sqlite.NewTasksRepository()
+func NewHTTPModule(lite *lite.ConnectionSQLite) (*HTTPModule, error) {
+	tasksRepo := sqlite.NewTasksRepository(lite)
 	tasksServ := service.NewTasksService(tasksRepo)
 	tasksHandler := http.NewTasksHandler(tasksServ)
 	return &HTTPModule{

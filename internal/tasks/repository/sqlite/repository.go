@@ -1,9 +1,15 @@
 package sqlite
 
+import (
+	"github.com/fufikcfg/scheduler/internal/repository/sqlite"
+)
+
 type TasksRepository struct {
-	Str string
+	sqlite sqlite.SQLite
 }
 
-func NewTasksRepository() *TasksRepository {
-	return &TasksRepository{Str: "Healthy"}
+func NewTasksRepository(sqlite sqlite.SQLite) *TasksRepository {
+	return &TasksRepository{
+		sqlite: sqlite,
+	}
 }

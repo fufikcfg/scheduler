@@ -1,11 +1,13 @@
 package logger
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/fufikcfg/scheduler/internal/ctxkey"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
@@ -50,4 +52,13 @@ func NewLogger(config Config) (*Logger, error) {
 		Logger: zapLogger,
 		file:   logFIle,
 	}, nil
+}
+
+func FromContext(ctx context.Context) *Logger {
+	logger, ok := ctx.Value(ctxkey.Logger).(*Logger)
+	if !ok {
+		zap.Error(fmt.Errorf("logger not in context, use default logger"))
+		return &Logger{Logger: zap.NewNop()}
+	}
+	return logger
 }

@@ -17,7 +17,7 @@ func main() {
 	)
 	defer cancel()
 
-	application, err := app.NewApp(ctx)
+	application, err := app.NewApp()
 	if err != nil {
 		fmt.Printf("failed to initialize scheduler app: %v\n", err)
 		os.Exit(1)

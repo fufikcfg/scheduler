@@ -1,8 +1,6 @@
-package statuses
+package domain
 
-import (
-	"fmt"
-)
+import "fmt"
 
 type Status struct {
 	ID   int    `json:"id"`

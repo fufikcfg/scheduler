@@ -3,6 +3,7 @@ package http
 import (
 	"net/http"
 
+	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 	"github.com/fufikcfg/scheduler/internal/transport/http/server"
 )
 
@@ -11,7 +12,7 @@ type TasksHandler struct {
 }
 
 type TasksService interface {
-	Health() string
+	CreateTask(task domain.Task) (domain.Task, error)
 }
 
 func NewTasksHandler(taskService TasksService) *TasksHandler {
@@ -24,9 +25,9 @@ func (h *TasksHandler) Routes() []server.Route {
 	return []server.Route{
 		{
 			Version: "v1",
-			Method:  http.MethodGet,
-			Path:    "/tasks/health",
-			Module:  h.Health,
+			Method:  http.MethodPost,
+			Path:    "/tasks",
+			Module:  h.CreateTask,
 		},
 	}
 }
