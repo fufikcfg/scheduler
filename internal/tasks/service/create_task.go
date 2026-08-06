@@ -1,7 +1,15 @@
 package service
 
-import "github.com/fufikcfg/scheduler/internal/tasks/domain"
+import (
+	"fmt"
+
+	"github.com/fufikcfg/scheduler/internal/tasks/domain"
+)
 
 func (s *TasksService) CreateTask(task domain.Task) (domain.Task, error) {
-	return s.tasksRepository.CreateTask(task)
+	taskRepo, err := s.tasksRepository.CreateTask(task)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("failed create task: %w", err)
+	}
+	return taskRepo, nil
 }

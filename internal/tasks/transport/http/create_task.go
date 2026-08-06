@@ -12,7 +12,7 @@ type CreateTaskRequest struct {
 	Name        string  `json:"name" validate:"required,min=3,max=255"`
 	Type        string  `json:"type" validate:"required,min=3,max=100"`
 	Payload     *string `json:"payload,omitempty" validate:"omitempty,json"`
-	IntervalSec int64   `json:"interval_sec,omitempty" validate:"omitemp"`
+	IntervalSec int64   `json:"interval_sec,omitempty" validate:"omitempty"`
 }
 
 type CreateTaskResponse TaskDTOResponse

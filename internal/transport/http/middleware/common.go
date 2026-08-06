@@ -49,16 +49,14 @@ func Logger(logger *logger.Logger) Middleware {
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			defer func() {
 				fields := []zap.Field{
+					zap.String("request_id", w.Header().Get(RequestIDHeader)),
+					zap.String("proto", r.Proto),
 					zap.String("method", r.Method),
 					zap.String("path", r.URL.Path),
 					zap.String("addr", r.RemoteAddr),
 					zap.Int("status", ww.Status()),
 					zap.Int("bytes", ww.BytesWritten()),
 					zap.Duration("duration", time.Since(start)),
-				}
-
-				if ReqID := middleware.GetReqID(r.Context()); ReqID != "" {
-					fields = append(fields, zap.String("request_id", ReqID))
 				}
 
 				switch {
@@ -90,6 +88,7 @@ func Recoverer(logger *logger.Logger) Middleware {
 					http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 				}
 			}()
+			next.ServeHTTP(w, r)
 		})
 	}
 }
