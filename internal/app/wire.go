@@ -1,15 +1,20 @@
 package app
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/fufikcfg/scheduler/internal/logger"
+	"github.com/fufikcfg/scheduler/internal/loops"
+	"github.com/fufikcfg/scheduler/internal/minheap"
 	"github.com/fufikcfg/scheduler/internal/repository/sqlite"
 	"github.com/fufikcfg/scheduler/internal/tasks"
+	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 	"github.com/fufikcfg/scheduler/internal/transport/http/server"
+	"github.com/fufikcfg/scheduler/internal/workers"
 )
 
-func NewApp() (*App, error) {
+func NewApp(ctx context.Context) (*App, error) {
 	appLogger, err := logger.NewLogger(logger.NewConfigMust())
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize logger: %w", err)
@@ -26,6 +31,16 @@ func NewApp() (*App, error) {
 	httpServer.Router().RegisterRoutes(
 		tasksModule.Routes,
 	)
+
+	heap := minheap.NewTaskHeap()
+	jobs := make(chan *domain.Task, 100)
+	syncLoop := loops.NewSyncLoop(ctx, lite, heap, appLogger)
+	schedulerLoop := loops.NewSchedulerLoop(ctx, heap, appLogger, jobs)
+	w := workers.NewWorker(ctx, appLogger, jobs)
+
+	go syncLoop.Start()
+	go schedulerLoop.Start()
+	w.Start(3)
 
 	return &App{
 		logger: appLogger,

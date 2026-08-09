@@ -1,0 +1,109 @@
+package loops
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/fufikcfg/scheduler/internal/logger"
+	"github.com/fufikcfg/scheduler/internal/minheap"
+	"github.com/fufikcfg/scheduler/internal/tasks/domain"
+)
+
+// SchedulerLoop
+// отвечает за:
+// выбор ближайшей задачи из heap
+// ожидание её времени
+// отправку в jobs
+// пересчёт next_run_at или завершение
+type SchedulerLoop struct {
+	ctx    context.Context
+	heap   *minheap.TaskHeap
+	logger *logger.Logger
+	jobs   chan *domain.Task
+}
+
+func NewSchedulerLoop(
+	ctx context.Context,
+	heap *minheap.TaskHeap,
+	logger *logger.Logger,
+	jobs chan *domain.Task,
+) *SchedulerLoop {
+	return &SchedulerLoop{
+		ctx:    ctx,
+		heap:   heap,
+		logger: logger,
+		jobs:   jobs,
+	}
+}
+
+func (sl *SchedulerLoop) Start() {
+	sl.logger.Info("Starting scheduler loops")
+
+	for {
+		select {
+		case <-sl.ctx.Done():
+			sl.logger.Info("Scheduler loops stopped")
+			return
+
+		default:
+			sl.processNextTask()
+		}
+	}
+}
+
+func (sl *SchedulerLoop) processNextTask() {
+	nextTask := sl.heap.Peek()
+	if nextTask == nil {
+		time.Sleep(1 * time.Second)
+		return
+	}
+
+	now := time.Now().Unix()
+	waitDuration := nextTask.NextRunAt - now
+
+	if waitDuration > 0 {
+		sl.logger.Info(fmt.Sprintf(
+			"Waiting %d seconds for task %d", waitDuration, nextTask.ID,
+		))
+
+		select {
+		case <-sl.ctx.Done():
+			return
+		case <-time.After(time.Duration(waitDuration) * time.Second):
+		}
+	}
+
+	task := sl.heap.PopTask()
+	if task == nil {
+		return
+	}
+
+	sl.logger.Info(fmt.Sprintf(
+		"Executing task %d: %s", task.ID, task.Name,
+	))
+
+	select {
+	case sl.jobs <- task:
+		sl.logger.Info(fmt.Sprintf(
+			"Executing task %d: %s", task.ID, task.Name,
+		))
+
+		if task.IntervalSec > 0 {
+			task.NextRunAt = time.Now().Unix() + task.IntervalSec
+
+			sl.heap.PushTask(task)
+			sl.logger.Info(fmt.Sprintf(
+				"Task %d rescheduled for %d", task.ID, task.NextRunAt,
+			))
+		} else {
+			sl.logger.Info(fmt.Sprintf(
+				"Task %d completed (no interval)", task.ID,
+			))
+		}
+
+	case <-sl.ctx.Done():
+		sl.heap.PushTask(task)
+		return
+	}
+}

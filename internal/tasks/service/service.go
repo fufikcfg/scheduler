@@ -1,6 +1,10 @@
 package service
 
-import "github.com/fufikcfg/scheduler/internal/tasks/domain"
+import (
+	"context"
+
+	"github.com/fufikcfg/scheduler/internal/tasks/domain"
+)
 
 type TasksService struct {
 	tasksRepository TasksRepository
@@ -8,6 +12,7 @@ type TasksService struct {
 
 type TasksRepository interface {
 	CreateTask(task domain.Task) (domain.Task, error)
+	GetTasksDueWithin(ctx context.Context, seconds int) ([]domain.Task, error)
 }
 
 func NewTasksService(tasksRepository TasksRepository) *TasksService {
