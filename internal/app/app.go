@@ -14,6 +14,7 @@ type App struct {
 }
 
 func (a *App) Run(ctx context.Context) error {
+	// TODO: Привести логи к единому формату, snake_case поля + с маленькой буквы
 	a.logger.Info("Starting server")
 	return a.server.Run(ctx)
 }
