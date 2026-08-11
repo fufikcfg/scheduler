@@ -32,6 +32,7 @@ func NewApp(ctx context.Context) (*App, error) {
 		tasksModule.Routes,
 	)
 
+	// TODO: Добавить конфиг для всей этой хуеты
 	heap := minheap.NewTaskHeap()
 	jobs := make(chan *domain.Task, 100)
 	syncLoop := loops.NewSyncLoop(ctx, lite, heap, appLogger)

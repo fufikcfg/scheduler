@@ -8,6 +8,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/minheap"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
+	"go.uber.org/zap"
 )
 
 // SchedulerLoop
@@ -71,6 +72,7 @@ func (sl *SchedulerLoop) processNextTask() {
 		case <-sl.ctx.Done():
 			return
 		case <-time.After(time.Duration(waitDuration) * time.Second):
+			// TODO: Отрефакторить, пока что это хуета как заглушка
 		}
 	}
 
@@ -79,15 +81,17 @@ func (sl *SchedulerLoop) processNextTask() {
 		return
 	}
 
-	sl.logger.Info(fmt.Sprintf(
-		"Executing task %d: %s", task.ID, task.Name,
-	))
+	sl.logger.Debug("Executing task",
+		zap.Int64("task_id", task.ID),
+		zap.String("task_name", task.Name),
+	)
 
 	select {
 	case sl.jobs <- task:
-		sl.logger.Info(fmt.Sprintf(
-			"Executing task %d: %s", task.ID, task.Name,
-		))
+		sl.logger.Debug("Executing task",
+			zap.Int64("task_id", task.ID),
+			zap.String("task_name", task.Name),
+		)
 
 		if task.IntervalSec > 0 {
 			task.NextRunAt = time.Now().Unix() + task.IntervalSec

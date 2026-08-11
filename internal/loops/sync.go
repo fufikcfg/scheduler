@@ -8,6 +8,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/minheap"
 	"github.com/fufikcfg/scheduler/internal/repository/sqlite"
 	repository "github.com/fufikcfg/scheduler/internal/tasks/repository/sqlite"
+	"go.uber.org/zap"
 )
 
 // SyncLoop
@@ -52,14 +53,12 @@ func (sl *SyncLoop) CheckoutStorage() {
 	tasksRepository := repository.NewTasksRepository(sl.storage)
 	tasks, err := tasksRepository.GetTasksDueWithin(sl.ctx, 300)
 	if err != nil {
-		sl.logger.Error(fmt.Sprintf(
-			"Failed to get tasks from storage: %v", err,
-		))
+		sl.logger.Error("Failed to get tasks from storage", zap.Error(err))
 		return
 	}
 
 	if len(tasks) == 0 {
-		sl.logger.Info("No tasks found in storage")
+		sl.logger.Info("No tasks ready for worker")
 		return
 	}
 
@@ -70,9 +69,10 @@ func (sl *SyncLoop) CheckoutStorage() {
 	for _, task := range tasks {
 		if !sl.heap.Contains(task.ID) {
 			sl.heap.PushTask(&task)
-			sl.logger.Info(fmt.Sprintf(
-				"Added task %d to heap, NextRunAt: %d", task.ID, task.NextRunAt,
-			))
+			sl.logger.Debug("Added task to heap",
+				zap.Int64("task_id", task.ID),
+				zap.Int64("next_run_at", task.NextRunAt),
+			)
 		}
 	}
 }

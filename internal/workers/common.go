@@ -2,11 +2,11 @@ package workers
 
 import (
 	"context"
-	"fmt"
 	"sync"
 
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
+	"go.uber.org/zap"
 )
 
 type Worker struct {
@@ -28,8 +28,8 @@ func NewWorker(
 	}
 }
 
-func (w *Worker) Start(numWorkers int) {
-	for i := 0; i < numWorkers; i++ {
+func (w *Worker) Start(workerLimit int) {
+	for i := 0; i < workerLimit; i++ {
 		w.wg.Add(1)
 		go w.run(i)
 	}
@@ -37,24 +37,20 @@ func (w *Worker) Start(numWorkers int) {
 
 func (w *Worker) run(id int) {
 	defer w.wg.Done()
-
-	w.logger.Info(fmt.Sprintf(
-		"Worker %d started", id,
-	))
+	w.logger.Debug("Worker started", zap.Int("worker_id", id))
 
 	for {
 		select {
 		case <-w.ctx.Done():
-			w.logger.Info(fmt.Sprintf(
-				"Worker %d stopped", id,
-			))
-
+			w.logger.Info("Stopping worker", zap.Int("worker_id", id))
 			w.wait()
 			return
 		case task := <-w.jobs:
-			w.logger.Info(fmt.Sprintf(
-				"Worker %d processing task %d: %s", id, task.ID, task.Name,
-			))
+			w.logger.Debug("Worker processing task",
+				zap.Int("worker_id", id),
+				zap.Int64("task_id", task.ID),
+				zap.String("task_name", task.Name),
+			)
 
 			w.executeTask(task)
 		}
@@ -62,9 +58,7 @@ func (w *Worker) run(id int) {
 }
 
 func (w *Worker) executeTask(task *domain.Task) {
-	w.logger.Info(fmt.Sprintf(
-		"Task %d executed successfully", task.ID,
-	))
+	w.logger.Debug("Task executed successfully", zap.Int64("task_id", task.ID))
 }
 
 func (w *Worker) wait() {
