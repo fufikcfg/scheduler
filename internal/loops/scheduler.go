@@ -67,6 +67,10 @@ func (sl *SchedulerLoop) processNextTask() {
 		sl.logger.Info(fmt.Sprintf(
 			"Waiting %d seconds for task %d", waitDuration, nextTask.ID,
 		))
+		sl.logger.Debug("Waiting seconds for task",
+			zap.Int64("wait_duration", waitDuration),
+			zap.Int64("next_task_id", nextTask.ID),
+		)
 
 		select {
 		case <-sl.ctx.Done():
@@ -100,10 +104,13 @@ func (sl *SchedulerLoop) processNextTask() {
 			sl.logger.Info(fmt.Sprintf(
 				"Task %d rescheduled for %d", task.ID, task.NextRunAt,
 			))
+			sl.logger.Debug("Task rescheduled",
+				zap.Int64("task_id", task.ID),
+				zap.Int64("next_run_id", task.NextRunAt))
 		} else {
-			sl.logger.Info(fmt.Sprintf(
-				"Task %d completed (no interval)", task.ID,
-			))
+			sl.logger.Info("Task completed (no interval)",
+				zap.Int64("task_id", task.ID),
+			)
 		}
 
 	case <-sl.ctx.Done():
