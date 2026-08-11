@@ -7,7 +7,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/transport/http/server"
 )
 
-// TODO: Добавить конфиг для настройки всякой хуйни типа воркеров лупов и тд
+// App TODO: Добавить конфиг для настройки всякой хуйни типа воркеров лупов и тд
 type App struct {
 	logger *logger.Logger
 	server *server.Server

@@ -5,7 +5,7 @@ type Task struct {
 	Name        string
 	Enabled     bool
 	Type        string
-	Payload     *string
+	Config      *string
 	StatusID    int64
 	IntervalSec int64
 	NextRunAt   int64
@@ -20,7 +20,7 @@ type Task struct {
 func NewTask(
 	id int64,
 	name string,
-	type_ string,
+	config string,
 	payload *string,
 	intervalSec int64,
 	nextRunAt int64,
@@ -30,8 +30,8 @@ func NewTask(
 	return Task{
 		ID:          id,
 		Name:        name,
-		Type:        type_,
-		Payload:     payload,
+		Type:        config,
+		Config:      payload,
 		IntervalSec: intervalSec,
 		NextRunAt:   nextRunAt,
 		UpdatedAt:   updatedAt,
@@ -42,14 +42,14 @@ func NewTask(
 func NewTaskUninitialized(
 	name string,
 	type_ string,
-	payload *string,
+	config *string,
 	intervalSec int64,
 ) Task {
 	return Task{
 		ID:          UninitializedID,
 		Name:        name,
 		Type:        type_,
-		Payload:     payload,
+		Config:      config,
 		IntervalSec: intervalSec,
 		NextRunAt:   intervalSec,
 		UpdatedAt:   UninitializedUpdatedAt,

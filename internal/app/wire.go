@@ -10,6 +10,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/repository/sqlite"
 	"github.com/fufikcfg/scheduler/internal/tasks"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
+	"github.com/fufikcfg/scheduler/internal/tasks/handler"
 	"github.com/fufikcfg/scheduler/internal/transport/http/server"
 	"github.com/fufikcfg/scheduler/internal/workers"
 )
@@ -32,12 +33,16 @@ func NewApp(ctx context.Context) (*App, error) {
 		tasksModule.Routes,
 	)
 
+	// TODO: Убраться, ато пиздец
+	registry := handler.NewHandlerRegistry()
+	registry.Register("shell", handler.NewShellHandler(appLogger))
+
 	// TODO: Добавить конфиг для всей этой хуеты
 	heap := minheap.NewTaskHeap()
 	jobs := make(chan *domain.Task, 100)
 	syncLoop := loops.NewSyncLoop(ctx, lite, heap, appLogger)
 	schedulerLoop := loops.NewSchedulerLoop(ctx, heap, appLogger, jobs)
-	w := workers.NewWorker(ctx, appLogger, jobs)
+	w := workers.NewWorker(ctx, appLogger, jobs, registry)
 
 	go syncLoop.Start()
 	go schedulerLoop.Start()

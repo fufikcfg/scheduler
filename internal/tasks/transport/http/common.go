@@ -22,7 +22,7 @@ func domainFromDTO(d CreateTaskRequest) domain.Task {
 	return domain.NewTaskUninitialized(
 		d.Name,
 		d.Type,
-		d.Payload,
+		d.Config,
 		d.IntervalSec,
 	)
 }
