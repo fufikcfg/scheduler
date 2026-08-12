@@ -2,7 +2,6 @@ package loops
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/logger"
@@ -48,6 +47,9 @@ func (sl *SchedulerLoop) Start() {
 			return
 
 		default:
+			// TODO: Пересчет тасок надо ебнуть, поменять подход с мб next_run_at или улучшить
+			// TODO: Ща логика такая: задача залетает с интервалом 5 минут -> должна блокироваться (locked_at и locked_by) + меняться статус на running и удаляться из памяти
+			// TODO: При создании хуярить в next_run_at unix timestamp когда она должна стартовать, сбрасыватьна след день к 00:00 и в интервал юзер дает время
 			sl.processNextTask()
 		}
 	}
@@ -64,10 +66,7 @@ func (sl *SchedulerLoop) processNextTask() {
 	waitDuration := nextTask.NextRunAt - now
 
 	if waitDuration > 0 {
-		sl.logger.Info(fmt.Sprintf(
-			"Waiting %d seconds for task %d", waitDuration, nextTask.ID,
-		))
-		sl.logger.Debug("Waiting seconds for task",
+		sl.logger.Debug("waiting seconds for task",
 			zap.Int64("wait_duration", waitDuration),
 			zap.Int64("next_task_id", nextTask.ID),
 		)
@@ -85,14 +84,14 @@ func (sl *SchedulerLoop) processNextTask() {
 		return
 	}
 
-	sl.logger.Debug("Executing task",
+	sl.logger.Debug("executing task",
 		zap.Int64("task_id", task.ID),
 		zap.String("task_name", task.Name),
 	)
 
 	select {
 	case sl.jobs <- task:
-		sl.logger.Debug("Executing task",
+		sl.logger.Debug("executing task",
 			zap.Int64("task_id", task.ID),
 			zap.String("task_name", task.Name),
 		)
@@ -101,14 +100,11 @@ func (sl *SchedulerLoop) processNextTask() {
 			task.NextRunAt = time.Now().Unix() + task.IntervalSec
 
 			sl.heap.PushTask(task)
-			sl.logger.Info(fmt.Sprintf(
-				"Task %d rescheduled for %d", task.ID, task.NextRunAt,
-			))
-			sl.logger.Debug("Task rescheduled",
+			sl.logger.Debug("task rescheduled",
 				zap.Int64("task_id", task.ID),
 				zap.Int64("next_run_id", task.NextRunAt))
 		} else {
-			sl.logger.Info("Task completed (no interval)",
+			sl.logger.Info("task completed (no interval)",
 				zap.Int64("task_id", task.ID),
 			)
 		}

@@ -14,12 +14,11 @@ type App struct {
 }
 
 func (a *App) Run(ctx context.Context) error {
-	// TODO: Привести логи к единому формату, snake_case поля + с маленькой буквы
-	a.logger.Info("Starting server")
+	a.logger.Info("starting server")
 	return a.server.Run(ctx)
 }
 
 func (a *App) Close() {
-	a.logger.Info("Stopping server")
+	a.logger.Info("stopping server")
 	_ = a.logger.Sync()
 }

@@ -82,7 +82,7 @@ func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[
 
 func (h *ShellHandler) After(ctx context.Context, task *domain.Task, result *TaskResult, data map[string]interface{}) error {
 	if out, ok := data["output"].(string); ok && out != "" {
-		h.logger.Info("Shell task output",
+		h.logger.Info("shell task output",
 			zap.Int64("task_id", task.ID),
 			zap.String("output", out),
 		)
