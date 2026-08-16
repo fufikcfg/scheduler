@@ -78,6 +78,7 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task) {
 
 	data := make(map[string]any)
 
+	// TODO: Обрабатывать выполнение
 	w.logger.Debug("executing before hook", zap.Int64("task_id", task.ID))
 	if err := taskHandler.Before(ctx, task, data); err != nil {
 		w.logger.Error("Before hook failed",
@@ -102,7 +103,7 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task) {
 
 	w.logger.Debug("executing after hook", zap.Int64("task_id", task.ID))
 	if err := taskHandler.After(ctx, task, result, data); err != nil {
-		w.logger.Error("After hook failed",
+		w.logger.Error("after hook failed",
 			zap.Int64("task_id", task.ID),
 			zap.Error(err),
 		)

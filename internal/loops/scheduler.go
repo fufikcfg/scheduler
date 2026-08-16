@@ -17,44 +17,43 @@ import (
 // отправку в jobs
 // пересчёт next_run_at или завершение
 type SchedulerLoop struct {
-	ctx    context.Context
 	heap   *minheap.TaskHeap
 	logger *logger.Logger
 	jobs   chan *domain.Task
 }
 
 func NewSchedulerLoop(
-	ctx context.Context,
 	heap *minheap.TaskHeap,
 	logger *logger.Logger,
 	jobs chan *domain.Task,
 ) *SchedulerLoop {
 	return &SchedulerLoop{
-		ctx:    ctx,
 		heap:   heap,
 		logger: logger,
 		jobs:   jobs,
 	}
 }
 
-func (sl *SchedulerLoop) Start() {
+func (sl *SchedulerLoop) Start(ctx context.Context) {
 	sl.logger.Info("starting scheduler loops")
 
 	for {
 		select {
-		case <-sl.ctx.Done():
+		case <-ctx.Done():
 			sl.logger.Info("scheduler loops stopped")
 			return
 		default:
-			// TODO: Пересчет тасок надо ебнуть, поменять подход с мб next_run_at или улучшить
-			// TODO: Ща логика такая: задача залетает с интервалом 5 минут -> должна блокироваться (locked_at и locked_by) + меняться статус на running и удаляться из памяти
-			// TODO: При создании хуярить в next_run_at unix timestamp когда она должна стартовать, сбрасыватьна след день к 00:00 и в интервал юзер дает время
-			sl.processNextTask()
+			// TODO: После выполнения надо слушать канал, который будет возвращать выполненные задачи, т.е. задачи надо как то обрабатывать после выполнения
+			sl.processNextTask(ctx)
 		}
 	}
 }
 
-func (sl *SchedulerLoop) processNextTask() {
+func (sl *SchedulerLoop) calcNextRunAt() {
+
+}
+
+func (sl *SchedulerLoop) processNextTask(ctx context.Context) {
 	nextTask := sl.heap.Peek()
 	if nextTask == nil {
 		time.Sleep(1 * time.Second)
@@ -71,7 +70,7 @@ func (sl *SchedulerLoop) processNextTask() {
 		)
 
 		select {
-		case <-sl.ctx.Done():
+		case <-ctx.Done():
 			return
 		case <-time.After(time.Duration(waitDuration) * time.Second):
 			// TODO: Отрефакторить, пока что это хуета как заглушка
@@ -82,11 +81,6 @@ func (sl *SchedulerLoop) processNextTask() {
 	if task == nil {
 		return
 	}
-
-	sl.logger.Debug("executing task",
-		zap.Int64("task_id", task.ID),
-		zap.String("task_name", task.Name),
-	)
 
 	select {
 	case sl.jobs <- task:
@@ -108,7 +102,7 @@ func (sl *SchedulerLoop) processNextTask() {
 			)
 		}
 
-	case <-sl.ctx.Done():
+	case <-ctx.Done():
 		sl.heap.PushTask(task)
 		return
 	}
