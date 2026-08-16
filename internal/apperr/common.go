@@ -1,4 +1,5 @@
-package apperrors
+package apperr
+
 // TODO: package на apperr
 
 import "errors"

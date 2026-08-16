@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/fufikcfg/scheduler/internal/ctxkey"
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
@@ -69,7 +70,8 @@ func Logger(logger *logger.Logger) Middleware {
 				}
 			}()
 
-			next.ServeHTTP(ww, r)
+			ctx := context.WithValue(r.Context(), ctxkey.Logger, logger)
+			next.ServeHTTP(ww, r.WithContext(ctx))
 		})
 	}
 }

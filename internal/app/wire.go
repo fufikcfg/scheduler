@@ -33,23 +33,24 @@ func NewApp(ctx context.Context) (*App, error) {
 		tasksModule.Routes,
 	)
 
-	// TODO: Убраться, ато пиздец
+	// TODO: Перенести в модуль в будущем
 	registry := handler.NewHandlerRegistry()
 	registry.Register("shell", handler.NewShellHandler(appLogger))
 
-	// TODO: Добавить конфиг для всей этой хуеты
+	appConfig := NewConfigMust()
 	heap := minheap.NewTaskHeap()
-	jobs := make(chan *domain.Task, 100)
-	syncLoop := loops.NewSyncLoop(ctx, 5, lite, heap, appLogger)
+	jobs := make(chan *domain.Task, appConfig.ChanJobLimit)
+	syncLoop := loops.NewSyncLoop(ctx, appConfig.SyncLoop, lite, heap, appLogger)
 	schedulerLoop := loops.NewSchedulerLoop(ctx, heap, appLogger, jobs)
-	w := workers.NewWorker(ctx, appLogger, jobs, registry)
+	w := workers.NewWorker(appLogger, jobs, registry, appConfig.WorkerLimit)
 
 	go syncLoop.Start()
 	go schedulerLoop.Start()
-	w.Start(3)
+	w.Start(ctx)
 
 	return &App{
 		logger: appLogger,
 		server: httpServer,
+		worker: w,
 	}, nil
 }

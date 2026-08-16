@@ -57,8 +57,14 @@ func NewLogger(config Config) (*Logger, error) {
 func FromContext(ctx context.Context) *Logger {
 	logger, ok := ctx.Value(ctxkey.Logger).(*Logger)
 	if !ok {
-		zap.Error(fmt.Errorf("logger not in context, use default logger"))
+		zap.L().Error("logger not in context, use default logger")
 		return &Logger{Logger: zap.NewNop()}
 	}
 	return logger
+}
+
+func (l *Logger) Close() {
+	if err := l.file.Close(); err != nil {
+		fmt.Println("failed to close logger:%w", err)
+	}
 }

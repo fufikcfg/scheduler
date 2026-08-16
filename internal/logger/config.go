@@ -15,7 +15,7 @@ func NewConfig() (Config, error) {
 	var config Config
 
 	if err := envconfig.Process("LOGGER", &config); err != nil {
-		return Config{}, fmt.Errorf("failed to process env vars: %w", err)
+		return Config{}, fmt.Errorf("env logger vars: %w", err)
 	}
 
 	return config, nil

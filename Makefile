@@ -6,6 +6,9 @@ export PROJECT_ROOT=$(shell pwd)
 run:
 	@./scripts/run.sh
 
+key-generate:
+	@./scripts/key_generate.sh
+
 env:
 	@cp ./settings/.env.example ./.env
 

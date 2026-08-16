@@ -11,60 +11,64 @@ import (
 )
 
 type Worker struct {
-	ctx      context.Context
 	logger   *logger.Logger
 	jobs     chan *domain.Task
 	registry *handler.Registry
+	limit    int
 	wg       sync.WaitGroup
 }
 
 func NewWorker(
-	ctx context.Context,
 	logger *logger.Logger,
 	jobs chan *domain.Task,
 	registry *handler.Registry,
+	limit int,
 ) *Worker {
 	return &Worker{
-		ctx:      ctx,
 		logger:   logger,
 		jobs:     jobs,
 		registry: registry,
+		limit:    limit,
 	}
 }
 
-func (w *Worker) Start(workerLimit int) {
-	for i := 0; i < workerLimit; i++ {
+func (w *Worker) Start(ctx context.Context) {
+	for i := 0; i < w.limit; i++ {
 		w.wg.Add(1)
-		go w.run(i)
+		go w.run(ctx, i)
 	}
 }
 
-func (w *Worker) run(id int) {
+func (w *Worker) run(ctx context.Context, id int) {
 	defer w.wg.Done()
-	w.logger.Debug("Worker started", zap.Int("worker_id", id))
+	w.logger.Debug("worker started", zap.Int("worker_id", id))
 
 	for {
 		select {
-		case <-w.ctx.Done():
-			w.logger.Info("Stopping worker", zap.Int("worker_id", id))
-			w.wait()
+		case _, ok := <-w.jobs:
+			if !ok {
+				w.logger.Info("worker channel closed")
+				return
+			}
+		case <-ctx.Done():
+			w.logger.Info("stopping worker", zap.Int("worker_id", id))
 			return
 		case task := <-w.jobs:
-			w.logger.Debug("Worker processing task",
+			w.logger.Debug("worker processing task",
 				zap.Int("worker_id", id),
 				zap.Int64("task_id", task.ID),
 				zap.String("task_name", task.Name),
 			)
 
-			w.executeTask(task)
+			w.executeTask(ctx, task)
 		}
 	}
 }
 
-func (w *Worker) executeTask(task *domain.Task) {
+func (w *Worker) executeTask(ctx context.Context, task *domain.Task) {
 	taskHandler, err := w.registry.GetHandler(task.Type)
 	if err != nil {
-		w.logger.Error("Failed to get handler",
+		w.logger.Error("failed to get handler",
 			zap.Int64("task_id", task.ID),
 			zap.String("task_type", task.Type),
 			zap.Error(err),
@@ -74,8 +78,8 @@ func (w *Worker) executeTask(task *domain.Task) {
 
 	data := make(map[string]any)
 
-	w.logger.Debug("Executing Before hook", zap.Int64("task_id", task.ID))
-	if err := taskHandler.Before(w.ctx, task, data); err != nil {
+	w.logger.Debug("executing before hook", zap.Int64("task_id", task.ID))
+	if err := taskHandler.Before(ctx, task, data); err != nil {
 		w.logger.Error("Before hook failed",
 			zap.Int64("task_id", task.ID),
 			zap.Error(err),
@@ -83,10 +87,10 @@ func (w *Worker) executeTask(task *domain.Task) {
 		return
 	}
 
-	w.logger.Debug("Executing main task", zap.Int64("task_id", task.ID))
-	result, err := taskHandler.Execute(w.ctx, task, data)
+	w.logger.Debug("executing main task", zap.Int64("task_id", task.ID))
+	result, err := taskHandler.Execute(ctx, task, data)
 	if err != nil {
-		w.logger.Error("Execute failed",
+		w.logger.Error("execute failed",
 			zap.Int64("task_id", task.ID),
 			zap.Error(err),
 		)
@@ -96,8 +100,8 @@ func (w *Worker) executeTask(task *domain.Task) {
 		}
 	}
 
-	w.logger.Debug("Executing After hook", zap.Int64("task_id", task.ID))
-	if err := taskHandler.After(w.ctx, task, result, data); err != nil {
+	w.logger.Debug("executing after hook", zap.Int64("task_id", task.ID))
+	if err := taskHandler.After(ctx, task, result, data); err != nil {
 		w.logger.Error("After hook failed",
 			zap.Int64("task_id", task.ID),
 			zap.Error(err),
@@ -105,18 +109,21 @@ func (w *Worker) executeTask(task *domain.Task) {
 	}
 
 	if result.Success {
-		w.logger.Info("Task executed successfully",
+		w.logger.Info("task executed successfully",
 			zap.Int64("task_id", task.ID),
 			zap.String("task_type", task.Type),
 		)
 	} else {
-		w.logger.Error("Task execution failed",
+		w.logger.Error("task execution failed",
 			zap.Int64("task_id", task.ID),
 			zap.String("task_type", task.Type),
 			zap.Error(result.Error),
 		)
 	}
 }
-func (w *Worker) wait() {
+
+func (w *Worker) Stop() {
+	w.logger.Info("stopping worker, close jobs channel and wait workers")
+	close(w.jobs)
 	w.wg.Wait()
 }

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/fufikcfg/scheduler/internal/apperrors"
+	"github.com/fufikcfg/scheduler/internal/apperr"
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"go.uber.org/zap"
 )
@@ -44,13 +44,13 @@ func (r *Response) ErrorResponse(err error, msg string) {
 	)
 
 	switch {
-	case errors.Is(err, apperrors.ErrorInvalidArgument):
+	case errors.Is(err, apperr.ErrorInvalidArgument):
 		statusCode = http.StatusBadRequest
 		logFunc = r.logger.Warn
-	case errors.Is(err, apperrors.ErrorNotFound):
+	case errors.Is(err, apperr.ErrorNotFound):
 		statusCode = http.StatusNotFound
 		logFunc = r.logger.Info
-	case errors.Is(err, apperrors.ErrorConflict):
+	case errors.Is(err, apperr.ErrorConflict):
 		statusCode = http.StatusConflict
 		logFunc = r.logger.Warn
 

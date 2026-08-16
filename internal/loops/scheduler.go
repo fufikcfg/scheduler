@@ -38,14 +38,13 @@ func NewSchedulerLoop(
 }
 
 func (sl *SchedulerLoop) Start() {
-	sl.logger.Info("Starting scheduler loops")
+	sl.logger.Info("starting scheduler loops")
 
 	for {
 		select {
 		case <-sl.ctx.Done():
-			sl.logger.Info("Scheduler loops stopped")
+			sl.logger.Info("scheduler loops stopped")
 			return
-
 		default:
 			// TODO: Пересчет тасок надо ебнуть, поменять подход с мб next_run_at или улучшить
 			// TODO: Ща логика такая: задача залетает с интервалом 5 минут -> должна блокироваться (locked_at и locked_by) + меняться статус на running и удаляться из памяти

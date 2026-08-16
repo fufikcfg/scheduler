@@ -15,7 +15,7 @@ type Config struct {
 func NewConfig() (Config, error) {
 	var config Config
 
-	if err := envconfig.Process("APP", &config); err != nil {
+	if err := envconfig.Process("APP_SERVER", &config); err != nil {
 		return Config{}, fmt.Errorf("could not process app env: %w", err)
 	}
 	return config, nil

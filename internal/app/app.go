@@ -5,12 +5,14 @@ import (
 
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/transport/http/server"
+	"github.com/fufikcfg/scheduler/internal/workers"
 )
 
-// App TODO: Добавить конфиг для настройки всякой хуйни типа воркеров лупов и тд
 type App struct {
+	config *Config
 	logger *logger.Logger
 	server *server.Server
+	worker *workers.Worker
 }
 
 func (a *App) Run(ctx context.Context) error {
@@ -20,5 +22,6 @@ func (a *App) Run(ctx context.Context) error {
 
 func (a *App) Close() {
 	a.logger.Info("stopping server")
+	a.worker.Stop()
 	_ = a.logger.Sync()
 }

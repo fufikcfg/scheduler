@@ -42,7 +42,7 @@ func NewSyncLoop(
 
 func (sl *SyncLoop) Start() {
 	sl.CheckoutStorage()
-	timer := time.NewTimer(sl.loop * time.Second)
+	timer := time.NewTimer(sl.loop)
 	defer timer.Stop()
 
 	for {
@@ -51,8 +51,8 @@ func (sl *SyncLoop) Start() {
 			sl.logger.Info("sync loops stopped")
 			return
 		case <-timer.C:
-			sl.CheckoutStorage()
-			timer.Reset(sl.loop * time.Second)
+			go sl.CheckoutStorage()
+			timer.Reset(sl.loop)
 		}
 	}
 }
