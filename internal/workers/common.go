@@ -14,8 +14,9 @@ type Worker struct {
 	logger   *logger.Logger
 	jobs     chan *domain.Task
 	registry *handler.Registry
-	limit    int
-	wg       sync.WaitGroup
+	//storage
+	limit int
+	wg    sync.WaitGroup
 }
 
 func NewWorker(
