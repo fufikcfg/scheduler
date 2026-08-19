@@ -6,6 +6,8 @@ import (
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
+// TODO: Отрефакторить, вместо Success bool использовать Statuses + поменять имя структуры на мб Run или TaskExecution
+
 type TaskResult struct {
 	Success bool
 	Error   error
