@@ -26,6 +26,8 @@ func NewApp(ctx context.Context) (*App, error) {
 		return nil, fmt.Errorf("failed to initialize sqlite connection: %w", err)
 	}
 
+	obs := loops.NewObserver(ctx, lite, appLogger)
+
 	tasksModule, _ := tasks.NewHTTPModule(lite)
 
 	httpServer := server.NewServer(server.NewConfigMust(), appLogger)
@@ -35,17 +37,18 @@ func NewApp(ctx context.Context) (*App, error) {
 
 	// TODO: Перенести в модуль в будущем
 	registry := handler.NewHandlerRegistry()
-	registry.Register("shell", handler.NewShellHandler(appLogger))
+	registry.Register("shell", handler.NewShellHandler(appLogger, obs))
 
 	appConfig := NewConfigMust()
 	heap := minheap.NewTaskHeap()
-	jobs := make(chan *domain.Task, appConfig.ChanJobLimit)
+	jobs := make(chan *domain.Task, appConfig.JobBuffer)
 	syncLoop := loops.NewSyncLoop(ctx, appConfig.SyncLoop, lite, heap, appLogger)
-	schedulerLoop := loops.NewSchedulerLoop(ctx, heap, appLogger, jobs)
+	schedulerLoop := loops.NewSchedulerLoop(heap, appLogger, jobs)
 	w := workers.NewWorker(appLogger, jobs, registry, appConfig.WorkerLimit)
 
+	go obs.Listen()
 	go syncLoop.Start()
-	go schedulerLoop.Start()
+	go schedulerLoop.Start(ctx)
 	w.Start(ctx)
 
 	return &App{

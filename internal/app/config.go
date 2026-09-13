@@ -8,11 +8,11 @@ import (
 )
 
 type Config struct {
-	Key          string        `envconfig:"KEY" required:"true"`
-	SyncLoop     time.Duration `envconfig:"SYNC_LOOP" required:"true"`
-	WorkerLimit  int           `envconfig:"WORKER_LIMIT" required:"true"`
-	ChanJobLimit int           `envconfig:"CHAN_JOB_LIMIT" required:"true"`
-	Timezone     string        `envconfig:"TIMEZONE" required:"true" default:"Europe/Moscow"`
+	Key         string        `envconfig:"KEY" required:"true"`
+	SyncLoop    time.Duration `envconfig:"SYNC_LOOP" required:"true"`
+	WorkerLimit int           `envconfig:"WORKER_LIMIT" required:"true"`
+	JobBuffer   int           `envconfig:"JOB_BUFFER" required:"true"`
+	Timezone    string        `envconfig:"TIMEZONE" required:"true" default:"Europe/Moscow"`
 }
 
 func NewConfig() (Config, error) {

@@ -7,27 +7,35 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/fufikcfg/scheduler/internal/logger"
-	"github.com/fufikcfg/scheduler/internal/tasks/domain"
+	"github.com/fufikcfg/scheduler/internal/loops"
 	"go.uber.org/zap"
+
+	"github.com/fufikcfg/scheduler/internal/events"
+	"github.com/fufikcfg/scheduler/internal/logger"
+	"github.com/fufikcfg/scheduler/internal/statuses"
+	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
 type ShellConfig struct {
-	Command string   `json:"command"`                   // bash, sh, python3
-	Args    []string `json:"args"`                      // аргументы, например ["-c", "echo hi"]
-	WorkDir string   `json:"work_dir,omitempty"`        // рабочая директория
-	Timeout int      `json:"timeout_seconds,omitempty"` // таймаут, по умолчанию 30 сек
+	Command string   `json:"command"`
+	Args    []string `json:"args"`
+	WorkDir string   `json:"work_dir,omitempty"`
+	Timeout int      `json:"timeout_seconds,omitempty"`
 }
 
 type ShellHandler struct {
-	logger *logger.Logger
+	logger   *logger.Logger
+	observer *loops.Observer
 }
 
-func NewShellHandler(log *logger.Logger) *ShellHandler {
-	return &ShellHandler{logger: log}
+func NewShellHandler(log *logger.Logger, obs *loops.Observer) *ShellHandler {
+	return &ShellHandler{
+		logger:   log,
+		observer: obs,
+	}
 }
 
-func (h *ShellHandler) Before(ctx context.Context, task *domain.Task, data map[string]any) error {
+func (h *ShellHandler) Before(ctx context.Context, task *domain.Task, data map[string]interface{}) error {
 	if task.Config == nil {
 		return fmt.Errorf("task %d: config is empty", task.ID)
 	}
@@ -42,6 +50,16 @@ func (h *ShellHandler) Before(ctx context.Context, task *domain.Task, data map[s
 	}
 
 	data["config"] = &cfg
+
+	h.observer.Send(events.NewEvent(
+		events.EventTaskStarted,
+		task.ID,
+		statuses.StatusRunning,
+		map[string]interface{}{
+			"worker_id": data["worker_id"],
+		},
+	))
+
 	return nil
 }
 
@@ -68,6 +86,16 @@ func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[
 	data["output"] = string(output)
 
 	if err != nil {
+		h.observer.Send(events.NewEvent(
+			events.EventTaskFailed,
+			task.ID,
+			statuses.StatusFailed,
+			map[string]interface{}{
+				"error":        err,
+				"interval_sec": task.IntervalSec,
+			},
+		))
+
 		return &TaskResult{
 			Success: false,
 			Error:   fmt.Errorf("exit error: %w", err),
@@ -76,7 +104,7 @@ func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[
 
 	return &TaskResult{
 		Success: true,
-		Data:    map[string]any{"duration": duration.String()},
+		Data:    map[string]interface{}{"duration": duration.String()},
 	}, nil
 }
 
@@ -87,5 +115,17 @@ func (h *ShellHandler) After(ctx context.Context, task *domain.Task, result *Tas
 			zap.String("output", out),
 		)
 	}
+
+	if result.Success {
+		h.observer.Send(events.NewEvent(
+			events.EventTaskFinished,
+			task.ID,
+			statuses.StatusSuccess,
+			map[string]interface{}{
+				"interval_sec": task.IntervalSec,
+			},
+		))
+	}
+
 	return nil
 }

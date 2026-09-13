@@ -14,9 +14,8 @@ type Worker struct {
 	logger   *logger.Logger
 	jobs     chan *domain.Task
 	registry *handler.Registry
-	//storage
-	limit int
-	wg    sync.WaitGroup
+	limit    int
+	wg       sync.WaitGroup
 }
 
 func NewWorker(
@@ -61,12 +60,12 @@ func (w *Worker) run(ctx context.Context, id int) {
 				zap.String("task_name", task.Name),
 			)
 
-			w.executeTask(ctx, task)
+			w.executeTask(ctx, task, id)
 		}
 	}
 }
 
-func (w *Worker) executeTask(ctx context.Context, task *domain.Task) {
+func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID int) {
 	taskHandler, err := w.registry.GetHandler(task.Type)
 	if err != nil {
 		w.logger.Error("failed to get handler",
@@ -78,6 +77,7 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task) {
 	}
 
 	data := make(map[string]any)
+	data["worker_id"] = workerID
 
 	// TODO: Обрабатывать выполнение
 	w.logger.Debug("executing before hook", zap.Int64("task_id", task.ID))

@@ -59,7 +59,7 @@ func (sl *SyncLoop) Start() {
 
 func (sl *SyncLoop) CheckoutStorage() {
 	tasksRepository := repository.NewTasksRepository(sl.storage)
-	tasks, err := tasksRepository.GetTasksDueWithin(sl.ctx, 300)
+	tasks, err := tasksRepository.GetTasksDueWithin(sl.ctx, int(sl.loop.Seconds()))
 	if err != nil {
 		sl.logger.Error("failed to get tasks from storage", zap.Error(err))
 		return
