@@ -9,7 +9,8 @@ import (
 )
 
 type HTTPModule struct {
-	Routes []server.Route
+	Routes  []server.Route
+	Service *service.TasksService
 }
 
 func NewHTTPModule(lite *lite.ConnectionSQLite) (*HTTPModule, error) {
@@ -17,6 +18,7 @@ func NewHTTPModule(lite *lite.ConnectionSQLite) (*HTTPModule, error) {
 	tasksServ := service.NewTasksService(tasksRepo)
 	tasksHandler := http.NewTasksHandler(tasksServ)
 	return &HTTPModule{
-		Routes: tasksHandler.Routes(),
+		Routes:  tasksHandler.Routes(),
+		Service: tasksServ,
 	}, nil
 }

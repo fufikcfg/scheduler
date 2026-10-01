@@ -2,30 +2,32 @@ package loops
 
 import (
 	"context"
-	"time"
 
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
-	"github.com/fufikcfg/scheduler/internal/repository/sqlite"
-	repository "github.com/fufikcfg/scheduler/internal/tasks/repository/sqlite"
+	"github.com/fufikcfg/scheduler/internal/obshandlers"
 	"go.uber.org/zap"
 )
 
 // Observer
 // Слушает состояние задач и обновляет их
 type Observer struct {
-	ctx     context.Context
-	events  chan events.Event
-	storage sqlite.SQLite
-	logger  *logger.Logger
+	ctx      context.Context
+	events   chan events.Event
+	registry *obshandlers.HandlerRegistry
+	logger   *logger.Logger
 }
 
-func NewObserver(ctx context.Context, storage sqlite.SQLite, logger *logger.Logger) *Observer {
+func NewObserver(
+	ctx context.Context,
+	registry *obshandlers.HandlerRegistry,
+	logger *logger.Logger,
+) *Observer {
 	return &Observer{
-		ctx:     ctx,
-		events:  make(chan events.Event, 1000),
-		storage: storage,
-		logger:  logger,
+		ctx:      ctx,
+		events:   make(chan events.Event, 1000),
+		registry: registry,
+		logger:   logger,
 	}
 }
 
@@ -65,69 +67,21 @@ func (o *Observer) processEvent(event events.Event) {
 		zap.Int64("task_id", event.TaskID),
 	)
 
-	tasksRepo := repository.NewTasksRepository(o.storage)
-
-	switch event.Type {
-	case events.EventTaskStarted:
-		now := time.Now().Unix()
-		err := tasksRepo.UpdateTaskStatus(o.ctx, event.TaskID, event.Status, map[string]any{
-			"locked_by":  event.Data["worker_id"],
-			"locked_at":  now,
-			"updated_at": now,
-		})
-		if err != nil {
-			o.logger.Error("failed to update task started",
-				zap.Int64("task_id", event.TaskID),
-				zap.Error(err),
-			)
-		}
-
-	case events.EventTaskFinished:
-		now := time.Now().Unix()
-		nextRunAt := now
-		if interval, ok := event.Data["interval_sec"].(int64); ok && interval > 0 {
-			nextRunAt = now + interval
-		}
-
-		err := tasksRepo.UpdateTaskStatus(o.ctx, event.TaskID, event.Status, map[string]interface{}{
-			"last_run_at": now,
-			"next_run_at": nextRunAt,
-			"last_error":  nil,
-			"locked_by":   nil,
-			"locked_at":   nil,
-			"updated_at":  now,
-		})
-		if err != nil {
-			o.logger.Error("failed to update task finished",
-				zap.Int64("task_id", event.TaskID),
-				zap.Error(err),
-			)
-		}
-
-	case events.EventTaskFailed:
-		now := time.Now().Unix()
-		errMsg := ""
-		if e, ok := event.Data["error"].(error); ok {
-			errMsg = e.Error()
-		}
-
-		err := tasksRepo.UpdateTaskStatus(o.ctx, event.TaskID, event.Status, map[string]interface{}{
-			"last_run_at": now,
-			"last_error":  errMsg,
-			"locked_by":   nil,
-			"locked_at":   nil,
-			"updated_at":  now,
-		})
-		if err != nil {
-			o.logger.Error("failed to update task failed",
-				zap.Int64("task_id", event.TaskID),
-				zap.Error(err),
-			)
-		}
-	default:
-		o.logger.Warn("unknown event type",
+	handler, err := o.registry.GetHandler(event.Type)
+	if err != nil {
+		o.logger.Warn("no handler registered for event type",
 			zap.String("type", string(event.Type)),
 			zap.Int64("task_id", event.TaskID),
+			zap.Error(err),
+		)
+		return
+	}
+
+	if err := handler.Handle(o.ctx, event); err != nil {
+		o.logger.Error("failed to process event",
+			zap.String("type", string(event.Type)),
+			zap.Int64("task_id", event.TaskID),
+			zap.Error(err),
 		)
 	}
 }

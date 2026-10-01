@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/loops"
 	"github.com/fufikcfg/scheduler/internal/minheap"
+	"github.com/fufikcfg/scheduler/internal/obshandlers"
 	"github.com/fufikcfg/scheduler/internal/repository/sqlite"
 	"github.com/fufikcfg/scheduler/internal/tasks"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
@@ -26,9 +28,13 @@ func NewApp(ctx context.Context) (*App, error) {
 		return nil, fmt.Errorf("failed to initialize sqlite connection: %w", err)
 	}
 
-	obs := loops.NewObserver(ctx, lite, appLogger)
-
 	tasksModule, _ := tasks.NewHTTPModule(lite)
+
+	eventRegistry := obshandlers.NewHandlerRegistry(appLogger)
+	eventRegistry.Register(events.EventTaskStarted, obshandlers.NewTaskStartedHandler(tasksModule.Service, appLogger))
+	eventRegistry.Register(events.EventTaskFinished, obshandlers.NewTaskFinishedHandler(tasksModule.Service, appLogger))
+	eventRegistry.Register(events.EventTaskFailed, obshandlers.NewTaskFailedHandler(tasksModule.Service, appLogger))
+	obs := loops.NewObserver(ctx, eventRegistry, appLogger)
 
 	httpServer := server.NewServer(server.NewConfigMust(), appLogger)
 	httpServer.Router().RegisterRoutes(

@@ -101,7 +101,6 @@ func (sl *SchedulerLoop) processNextTask(ctx context.Context) {
 				zap.Int64("task_id", task.ID),
 			)
 		}
-
 	case <-ctx.Done():
 		sl.heap.PushTask(task)
 		return
