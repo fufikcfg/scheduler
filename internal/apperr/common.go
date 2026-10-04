@@ -1,12 +1,9 @@
 package apperr
 
-// TODO: package на apperr
-
 import "errors"
 
-// TODO: Исправить Error на err
 var (
-	ErrorNotFound        = errors.New("not found")
-	ErrorInvalidArgument = errors.New("invalid argument")
-	ErrorConflict        = errors.New("error conflict")
+	ErrNotFound        = errors.New("not found")
+	ErrInvalidArgument = errors.New("invalid argument")
+	ErrConflict        = errors.New("error conflict")
 )

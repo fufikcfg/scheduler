@@ -29,12 +29,12 @@ func (r *Response) Response(
 	statusCode int,
 	body any,
 ) {
+	r.rw.Header().Set("Content-Type", "application/json")
 	r.rw.WriteHeader(statusCode)
 
 	if err := json.NewEncoder(r.rw).Encode(body); err != nil {
 		r.logger.Error("encoding response body", zap.Error(err))
 	}
-
 }
 
 func (r *Response) ErrorResponse(err error, msg string) {
@@ -44,13 +44,13 @@ func (r *Response) ErrorResponse(err error, msg string) {
 	)
 
 	switch {
-	case errors.Is(err, apperr.ErrorInvalidArgument):
+	case errors.Is(err, apperr.ErrInvalidArgument):
 		statusCode = http.StatusBadRequest
 		logFunc = r.logger.Warn
-	case errors.Is(err, apperr.ErrorNotFound):
+	case errors.Is(err, apperr.ErrNotFound):
 		statusCode = http.StatusNotFound
 		logFunc = r.logger.Info
-	case errors.Is(err, apperr.ErrorConflict):
+	case errors.Is(err, apperr.ErrConflict):
 		statusCode = http.StatusConflict
 		logFunc = r.logger.Warn
 
@@ -61,11 +61,8 @@ func (r *Response) ErrorResponse(err error, msg string) {
 
 	logFunc(msg, zap.Error(err))
 
-	r.rw.WriteHeader(statusCode)
-	response := map[string]string{
+	r.Response(statusCode, map[string]string{
 		"message": msg,
 		"error":   err.Error(),
-	}
-
-	r.Response(statusCode, response)
+	})
 }

@@ -3,21 +3,41 @@ package service
 import (
 	"context"
 
+	"github.com/fufikcfg/scheduler/internal/minheap"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
+	repository "github.com/fufikcfg/scheduler/internal/tasks/repository/sqlite"
 )
+
+type ConfigValidator interface {
+	ValidateConfig(taskType string, config *string) error
+}
 
 type TasksService struct {
 	tasksRepository TasksRepository
+	heap            *minheap.TaskHeap
+	handlers        ConfigValidator
 }
 
 type TasksRepository interface {
 	CreateTask(task domain.Task) (domain.Task, error)
+	GetTask(ctx context.Context, taskID int64) (domain.Task, error)
+	ListTasks(ctx context.Context, filter repository.ListFilter) ([]domain.Task, error)
 	GetTasksDueWithin(ctx context.Context, seconds int) ([]domain.Task, error)
 	UpdateTask(ctx context.Context, taskID int64, fields map[string]any) error
+	DeleteTask(ctx context.Context, taskID int64) error
+	UnlockStaleTasks(ctx context.Context, olderThanUnix int64) (int64, error)
+	ClaimTask(ctx context.Context, taskID int64, lockedBy string, now int64) (bool, error)
+	ReleaseClaim(ctx context.Context, taskID int64, lockedBy string, now int64) error
 }
 
-func NewTasksService(tasksRepository TasksRepository) *TasksService {
+func NewTasksService(
+	tasksRepository TasksRepository,
+	heap *minheap.TaskHeap,
+	handlers ConfigValidator,
+) *TasksService {
 	return &TasksService{
 		tasksRepository: tasksRepository,
+		heap:            heap,
+		handlers:        handlers,
 	}
 }

@@ -33,3 +33,11 @@ func (r *Registry) GetHandler(taskType string) (TaskHandler, error) {
 
 	return handler, nil
 }
+
+func (r *Registry) ValidateConfig(taskType string, config *string) error {
+	handler, err := r.GetHandler(taskType)
+	if err != nil {
+		return fmt.Errorf("unknown task type %q", taskType)
+	}
+	return handler.ValidateConfig(config)
+}

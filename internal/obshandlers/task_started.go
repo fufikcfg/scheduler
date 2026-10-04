@@ -24,8 +24,8 @@ func NewTaskStartedHandler(
 }
 
 func (h *TaskStartedHandler) Handle(ctx context.Context, event events.Event) error {
-	instName := apputil.InstanceAppName{}
-	err := h.service.MarkAsStarted(ctx, event.TaskID, instName.GetInstanceAppName())
+	instName, _ := apputil.InstanceAppName{}.GetInstanceAppName()
+	err := h.service.MarkAsStarted(ctx, event.TaskID, instName)
 	if err != nil {
 		h.logger.Error("failed to handle task started event",
 			zap.Int64("task_id", event.TaskID),

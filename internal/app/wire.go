@@ -28,7 +28,15 @@ func NewApp(ctx context.Context) (*App, error) {
 		return nil, fmt.Errorf("failed to initialize sqlite connection: %w", err)
 	}
 
-	tasksModule, _ := tasks.NewHTTPModule(lite)
+	appConfig := NewConfigMust()
+	heap := minheap.NewTaskHeap()
+	jobs := make(chan *domain.Task, appConfig.JobBuffer)
+
+	registry := handler.NewHandlerRegistry()
+	tasksModule, err := tasks.NewHTTPModule(lite, heap, registry)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize tasks module: %w", err)
+	}
 
 	eventRegistry := obshandlers.NewHandlerRegistry(appLogger)
 	eventRegistry.Register(events.EventTaskStarted, obshandlers.NewTaskStartedHandler(tasksModule.Service, appLogger))
@@ -36,21 +44,17 @@ func NewApp(ctx context.Context) (*App, error) {
 	eventRegistry.Register(events.EventTaskFailed, obshandlers.NewTaskFailedHandler(tasksModule.Service, appLogger))
 	obs := loops.NewObserver(ctx, eventRegistry, appLogger)
 
+	registry.Register("shell", handler.NewShellHandler(appLogger, obs))
+	registry.Register("http", handler.NewHTTPHandler(appLogger, obs))
+
 	httpServer := server.NewServer(server.NewConfigMust(), appLogger)
 	httpServer.Router().RegisterRoutes(
 		tasksModule.Routes,
 	)
 
-	// TODO: Перенести в модуль в будущем
-	registry := handler.NewHandlerRegistry()
-	registry.Register("shell", handler.NewShellHandler(appLogger, obs))
-
-	appConfig := NewConfigMust()
-	heap := minheap.NewTaskHeap()
-	jobs := make(chan *domain.Task, appConfig.JobBuffer)
-	syncLoop := loops.NewSyncLoop(ctx, appConfig.SyncLoop, lite, heap, appLogger)
-	schedulerLoop := loops.NewSchedulerLoop(heap, appLogger, jobs)
-	w := workers.NewWorker(appLogger, jobs, registry, appConfig.WorkerLimit)
+	syncLoop := loops.NewSyncLoop(ctx, appConfig.SyncLoop, appConfig.LockTimeout, lite, heap, appLogger)
+	schedulerLoop := loops.NewSchedulerLoop(heap, appLogger, jobs, tasksModule.Service)
+	w := workers.NewWorker(appLogger, jobs, registry, obs, appConfig.WorkerLimit)
 
 	go obs.Listen()
 	go syncLoop.Start()

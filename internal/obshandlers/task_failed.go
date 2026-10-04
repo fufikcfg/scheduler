@@ -14,11 +14,11 @@ type TaskFailedHandler struct {
 }
 
 func NewTaskFailedHandler(
-	service *service.TasksService,
+	svc *service.TasksService,
 	logger *logger.Logger,
 ) *TaskFailedHandler {
 	return &TaskFailedHandler{
-		BaseHandler: NewBaseHandler(service, logger),
+		BaseHandler: NewBaseHandler(svc, logger),
 	}
 }
 
@@ -28,7 +28,12 @@ func (h *TaskFailedHandler) Handle(ctx context.Context, event events.Event) erro
 		errMsg = e.Error()
 	}
 
-	err := h.service.MarkAsFailed(ctx, event.TaskID, errMsg)
+	intervalSec, ok := event.Data["interval_sec"].(int64)
+	if !ok {
+		intervalSec = 0
+	}
+
+	err := h.service.MarkAsFailed(ctx, event.TaskID, errMsg, intervalSec)
 	if err != nil {
 		h.logger.Error("failed to handle task failed event",
 			zap.Int64("task_id", event.TaskID),
@@ -37,5 +42,16 @@ func (h *TaskFailedHandler) Handle(ctx context.Context, event events.Event) erro
 		return err
 	}
 
+	task, err := h.service.GetTask(ctx, event.TaskID)
+	if err != nil {
+		h.logger.Error("failed to reload task after fail",
+			zap.Int64("task_id", event.TaskID),
+			zap.Error(err),
+		)
+		h.service.ReleaseInFlight(event.TaskID)
+		return err
+	}
+
+	h.service.EnqueueAfterComplete(task)
 	return nil
 }

@@ -26,6 +26,7 @@ func NewEvent(
 }
 
 const (
+	EventTaskCreated   EventType = "task_created"
 	EventTaskNextRunAt EventType = "task_next_run_at"
 	EventTaskLastRunAt EventType = "task_last_run_at"
 	EventTaskLockedAt  EventType = "task_locked_at"

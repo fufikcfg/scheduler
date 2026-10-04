@@ -10,6 +10,7 @@ import (
 type Config struct {
 	Key         string        `envconfig:"KEY" required:"true"`
 	SyncLoop    time.Duration `envconfig:"SYNC_LOOP" required:"true"`
+	LockTimeout time.Duration `envconfig:"LOCK_TIMEOUT" default:"5m"`
 	WorkerLimit int           `envconfig:"WORKER_LIMIT" required:"true"`
 	JobBuffer   int           `envconfig:"JOB_BUFFER" required:"true"`
 	Timezone    string        `envconfig:"TIMEZONE" required:"true" default:"Europe/Moscow"`

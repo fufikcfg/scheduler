@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os/exec"
 	"time"
@@ -35,16 +34,33 @@ func NewShellHandler(log *logger.Logger, obs *loops.Observer) *ShellHandler {
 	}
 }
 
-func (h *ShellHandler) Before(ctx context.Context, task *domain.Task, data map[string]interface{}) error {
-	if task.Config == nil {
-		return fmt.Errorf("task %d: config is empty", task.ID)
+func (h *ShellHandler) ValidateConfig(config *string) error {
+	cfg, err := parseShellConfig(config)
+	if err != nil {
+		return err
 	}
+	if cfg.Command == "" {
+		return fmt.Errorf("shell config.command is required")
+	}
+	if cfg.Timeout < 0 {
+		return fmt.Errorf("shell config.timeout_seconds must be >= 0")
+	}
+	return nil
+}
 
+func parseShellConfig(config *string) (ShellConfig, error) {
 	var cfg ShellConfig
-	if err := json.Unmarshal([]byte(*task.Config), &cfg); err != nil {
-		return fmt.Errorf("task %d: invalid config: %w", task.ID, err)
+	if err := decodeJSONConfig(config, &cfg); err != nil {
+		return ShellConfig{}, fmt.Errorf("shell %w", err)
 	}
+	return cfg, nil
+}
 
+func (h *ShellHandler) Before(ctx context.Context, task *domain.Task, data map[string]any) error {
+	cfg, err := parseShellConfig(task.Config)
+	if err != nil {
+		return fmt.Errorf("task %d: %w", task.ID, err)
+	}
 	if cfg.Command == "" {
 		return fmt.Errorf("task %d: command is empty", task.ID)
 	}
@@ -55,15 +71,13 @@ func (h *ShellHandler) Before(ctx context.Context, task *domain.Task, data map[s
 		events.EventTaskStarted,
 		task.ID,
 		statuses.StatusRunning,
-		map[string]interface{}{
-			"worker_id": data["worker_id"],
-		},
+		map[string]any{},
 	))
 
 	return nil
 }
 
-func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[string]interface{}) (*TaskResult, error) {
+func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[string]any) (*TaskResult, error) {
 	cfg := data["config"].(*ShellConfig)
 
 	timeout := 30 * time.Second
@@ -90,7 +104,7 @@ func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[
 			events.EventTaskFailed,
 			task.ID,
 			statuses.StatusFailed,
-			map[string]interface{}{
+			map[string]any{
 				"error":        err,
 				"interval_sec": task.IntervalSec,
 			},
@@ -104,11 +118,11 @@ func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[
 
 	return &TaskResult{
 		Success: true,
-		Data:    map[string]interface{}{"duration": duration.String()},
+		Data:    map[string]any{"duration": duration.String()},
 	}, nil
 }
 
-func (h *ShellHandler) After(ctx context.Context, task *domain.Task, result *TaskResult, data map[string]interface{}) error {
+func (h *ShellHandler) After(ctx context.Context, task *domain.Task, result *TaskResult, data map[string]any) error {
 	if out, ok := data["output"].(string); ok && out != "" {
 		h.logger.Info("shell task output",
 			zap.Int64("task_id", task.ID),
@@ -121,7 +135,7 @@ func (h *ShellHandler) After(ctx context.Context, task *domain.Task, result *Tas
 			events.EventTaskFinished,
 			task.ID,
 			statuses.StatusSuccess,
-			map[string]interface{}{
+			map[string]any{
 				"interval_sec": task.IntervalSec,
 			},
 		))

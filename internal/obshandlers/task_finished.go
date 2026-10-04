@@ -14,11 +14,11 @@ type TaskFinishedHandler struct {
 }
 
 func NewTaskFinishedHandler(
-	service *service.TasksService,
+	svc *service.TasksService,
 	logger *logger.Logger,
 ) *TaskFinishedHandler {
 	return &TaskFinishedHandler{
-		BaseHandler: NewBaseHandler(service, logger),
+		BaseHandler: NewBaseHandler(svc, logger),
 	}
 }
 
@@ -37,5 +37,16 @@ func (h *TaskFinishedHandler) Handle(ctx context.Context, event events.Event) er
 		return err
 	}
 
+	task, err := h.service.GetTask(ctx, event.TaskID)
+	if err != nil {
+		h.logger.Error("failed to reload task after finish",
+			zap.Int64("task_id", event.TaskID),
+			zap.Error(err),
+		)
+		h.service.ReleaseInFlight(event.TaskID)
+		return err
+	}
+
+	h.service.EnqueueAfterComplete(task)
 	return nil
 }

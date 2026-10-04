@@ -10,27 +10,39 @@ import (
 	"go.uber.org/zap"
 )
 
+// TaskClaimer забирает задачу в БД до отправки в jobs.
+// Пока строка залочена, SyncLoop не видит её старый next_run_at.
+type TaskClaimer interface {
+	ClaimTask(ctx context.Context, taskID int64) (domain.Task, bool, error)
+	ReleaseClaim(ctx context.Context, taskID int64) error
+}
+
 // SchedulerLoop
 // отвечает за:
 // выбор ближайшей задачи из heap
 // ожидание её времени
 // отправку в jobs
-// пересчёт next_run_at или завершение
+// next_run_at в БД и повторная постановка в heap делаются только после завершения.
+// Иначе SyncLoop читает старый next_run_at и ставит тот же запуск ещё раз.
+// На время выполнения задача залочена в БД и помечена in-flight.
 type SchedulerLoop struct {
-	heap   *minheap.TaskHeap
-	logger *logger.Logger
-	jobs   chan *domain.Task
+	heap    *minheap.TaskHeap
+	logger  *logger.Logger
+	jobs    chan *domain.Task
+	claimer TaskClaimer
 }
 
 func NewSchedulerLoop(
 	heap *minheap.TaskHeap,
 	logger *logger.Logger,
 	jobs chan *domain.Task,
+	claimer TaskClaimer,
 ) *SchedulerLoop {
 	return &SchedulerLoop{
-		heap:   heap,
-		logger: logger,
-		jobs:   jobs,
+		heap:    heap,
+		logger:  logger,
+		jobs:    jobs,
+		claimer: claimer,
 	}
 }
 
@@ -43,66 +55,99 @@ func (sl *SchedulerLoop) Start(ctx context.Context) {
 			sl.logger.Info("scheduler loops stopped")
 			return
 		default:
-			// TODO: После выполнения надо слушать канал, который будет возвращать выполненные задачи, т.е. задачи надо как то обрабатывать после выполнения
 			sl.processNextTask(ctx)
 		}
 	}
 }
 
-func (sl *SchedulerLoop) calcNextRunAt() {
-
-}
-
 func (sl *SchedulerLoop) processNextTask(ctx context.Context) {
-	nextTask := sl.heap.Peek()
-	if nextTask == nil {
-		time.Sleep(1 * time.Second)
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+
+		nextTask := sl.heap.Peek()
+		if nextTask == nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-sl.heap.Changed():
+				continue
+			case <-time.After(time.Second):
+				return
+			}
+		}
+
+		wait := time.Until(time.Unix(nextTask.NextRunAt, 0))
+		if wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				stopTimer(timer)
+				return
+			case <-sl.heap.Changed():
+				stopTimer(timer)
+				continue
+			case <-timer.C:
+			}
+		}
+		break
+	}
+
+	task := sl.heap.PopDueAndMarkInFlight(time.Now().Unix())
+	if task == nil {
 		return
 	}
+	sl.dispatch(ctx, task)
+}
 
-	now := time.Now().Unix()
-	waitDuration := nextTask.NextRunAt - now
-
-	if waitDuration > 0 {
-		sl.logger.Debug("waiting seconds for task",
-			zap.Int64("wait_duration", waitDuration),
-			zap.Int64("next_task_id", nextTask.ID),
+func (sl *SchedulerLoop) dispatch(ctx context.Context, task *domain.Task) {
+	claimed, ok, err := sl.claimer.ClaimTask(ctx, task.ID)
+	if err != nil {
+		sl.logger.Error("failed to claim task",
+			zap.Int64("task_id", task.ID),
+			zap.Error(err),
 		)
-
+		sl.heap.ClearInFlight(task.ID)
+		sl.heap.PushTask(task)
 		select {
 		case <-ctx.Done():
-			return
-		case <-time.After(time.Duration(waitDuration) * time.Second):
-			// TODO: Отрефакторить, пока что это хуета как заглушка
+		case <-time.After(time.Second):
 		}
+		return
 	}
-
-	task := sl.heap.PopTask()
-	if task == nil {
+	if !ok {
+		sl.heap.ClearInFlight(task.ID)
+		sl.logger.Debug("task was not claimed",
+			zap.Int64("task_id", task.ID),
+			zap.String("task_name", task.Name),
+		)
 		return
 	}
 
 	select {
-	case sl.jobs <- task:
+	case sl.jobs <- &claimed:
 		sl.logger.Debug("executing task",
-			zap.Int64("task_id", task.ID),
-			zap.String("task_name", task.Name),
+			zap.Int64("task_id", claimed.ID),
+			zap.String("task_name", claimed.Name),
 		)
-
-		if task.IntervalSec > 0 {
-			task.NextRunAt = time.Now().Unix() + task.IntervalSec
-
-			sl.heap.PushTask(task)
-			sl.logger.Debug("task rescheduled",
+	case <-ctx.Done():
+		sl.heap.ClearInFlight(task.ID)
+		if err := sl.claimer.ReleaseClaim(context.Background(), task.ID); err != nil {
+			sl.logger.Error("failed to release task claim",
 				zap.Int64("task_id", task.ID),
-				zap.Int64("next_run_id", task.NextRunAt))
-		} else {
-			sl.logger.Info("task completed (no interval)",
-				zap.Int64("task_id", task.ID),
+				zap.Error(err),
 			)
 		}
-	case <-ctx.Done():
 		sl.heap.PushTask(task)
-		return
+	}
+}
+
+func stopTimer(timer *time.Timer) {
+	if !timer.Stop() {
+		select {
+		case <-timer.C:
+		default:
+		}
 	}
 }

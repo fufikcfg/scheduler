@@ -2,20 +2,64 @@ package request
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
+	"strings"
 
+	"github.com/fufikcfg/scheduler/internal/apperr"
 	"github.com/go-playground/validator/v10"
 )
 
 var _validator = validator.New()
 
+func init() {
+	_validator.RegisterTagNameFunc(func(fld reflect.StructField) string {
+		name := strings.SplitN(fld.Tag.Get("json"), ",", 2)[0]
+		if name == "-" || name == "" {
+			return fld.Name
+		}
+		return name
+	})
+}
+
 func Validate(r *http.Request, dest any) error {
 	if err := json.NewDecoder(r.Body).Decode(dest); err != nil {
-		return fmt.Errorf("decode request body: %w", err)
+		return fmt.Errorf("%w: invalid JSON body: %s", apperr.ErrInvalidArgument, err.Error())
 	}
 	if err := _validator.Struct(dest); err != nil {
-		return fmt.Errorf("validate request body: %w", err)
+		return formatValidationError(err)
 	}
 	return nil
+}
+
+func formatValidationError(err error) error {
+	var ve validator.ValidationErrors
+	if !errors.As(err, &ve) {
+		return fmt.Errorf("%w: %s", apperr.ErrInvalidArgument, err.Error())
+	}
+
+	msgs := make([]string, 0, len(ve))
+	for _, fe := range ve {
+		msgs = append(msgs, fieldMessage(fe))
+	}
+	return fmt.Errorf("%w: %s", apperr.ErrInvalidArgument, strings.Join(msgs, "; "))
+}
+
+func fieldMessage(fe validator.FieldError) string {
+	switch fe.Tag() {
+	case "required":
+		return fe.Field() + " is required"
+	case "gte":
+		return fe.Field() + " must be greater than or equal to " + fe.Param()
+	case "min":
+		return fe.Field() + " must be at least " + fe.Param() + " characters"
+	case "max":
+		return fe.Field() + " must be at most " + fe.Param() + " characters"
+	case "json":
+		return fe.Field() + " must be valid JSON"
+	default:
+		return fe.Field() + " is invalid"
+	}
 }

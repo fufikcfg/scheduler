@@ -38,8 +38,8 @@ func (o *Observer) Send(event events.Event) {
 			zap.String("type", string(event.Type)),
 			zap.Int64("task_id", event.TaskID),
 		)
-	default:
-		o.logger.Warn("event channel full, dropping event",
+	case <-o.ctx.Done():
+		o.logger.Warn("observer stopped, dropping event",
 			zap.String("type", string(event.Type)),
 			zap.Int64("task_id", event.TaskID),
 		)
