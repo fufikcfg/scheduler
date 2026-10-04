@@ -52,7 +52,7 @@ func NewApp(ctx context.Context) (*App, error) {
 		tasksModule.Routes,
 	)
 
-	syncLoop := loops.NewSyncLoop(ctx, appConfig.SyncLoop, appConfig.LockTimeout, lite, heap, appLogger)
+	syncLoop := loops.NewSyncLoop(ctx, appConfig.SyncLoop, appConfig.LockTimeout, tasksModule.Service, heap, appLogger)
 	schedulerLoop := loops.NewSchedulerLoop(heap, appLogger, jobs, tasksModule.Service)
 	w := workers.NewWorker(appLogger, jobs, registry, obs, appConfig.WorkerLimit)
 

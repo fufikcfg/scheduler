@@ -1,6 +1,9 @@
 #!/bin/bash
 
-ENV_FILE=".env"
+set -e
+
+PROJECT_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ENV_FILE="$PROJECT_ROOT/.env"
 
 generate_key() {
     openssl rand -hex 32
@@ -21,3 +24,5 @@ else
 
     echo "APP_KEY=${NEW_KEY}" >> "$ENV_FILE"
 fi
+
+echo "APP_KEY updated in $ENV_FILE"

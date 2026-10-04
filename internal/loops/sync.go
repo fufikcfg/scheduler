@@ -6,9 +6,8 @@ import (
 
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/minheap"
-	"github.com/fufikcfg/scheduler/internal/repository/sqlite"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
-	repository "github.com/fufikcfg/scheduler/internal/tasks/repository/sqlite"
+	"github.com/fufikcfg/scheduler/internal/tasks/service"
 	"go.uber.org/zap"
 )
 
@@ -22,7 +21,7 @@ type SyncLoop struct {
 	ctx         context.Context
 	loop        time.Duration
 	lockTimeout time.Duration
-	storage     sqlite.SQLite
+	tasks       *service.TasksService
 	heap        *minheap.TaskHeap
 	logger      *logger.Logger
 }
@@ -31,7 +30,7 @@ func NewSyncLoop(
 	ctx context.Context,
 	loop time.Duration,
 	lockTimeout time.Duration,
-	storage sqlite.SQLite,
+	tasks *service.TasksService,
 	heap *minheap.TaskHeap,
 	logger *logger.Logger,
 ) *SyncLoop {
@@ -39,30 +38,28 @@ func NewSyncLoop(
 		ctx:         ctx,
 		loop:        loop,
 		lockTimeout: lockTimeout,
-		storage:     storage,
+		tasks:       tasks,
 		heap:        heap,
 		logger:      logger,
 	}
 }
 
 func (sl *SyncLoop) CheckoutStorage() {
-	tasksRepository := repository.NewTasksRepository(sl.storage)
-
 	if sl.lockTimeout > 0 {
 		olderThan := time.Now().Unix() - int64(sl.lockTimeout.Seconds())
-		unlocked, err := tasksRepository.UnlockStaleTasks(sl.ctx, olderThan)
+		unlocked, err := sl.tasks.UnlockStale(sl.ctx, olderThan)
 		if err != nil {
 			sl.logger.Error("failed to unlock stale tasks", zap.Error(err))
+			sl.heap.ExpireInFlight(olderThan)
 		} else if unlocked > 0 {
 			sl.logger.Warn("unlocked stale tasks",
 				zap.Int64("count", unlocked),
 				zap.Duration("lock_timeout", sl.lockTimeout),
 			)
 		}
-		sl.heap.ExpireInFlight(olderThan)
 	}
 
-	tasks, err := tasksRepository.GetTasksDueWithin(sl.ctx, int(sl.loop.Seconds()))
+	tasks, err := sl.tasks.GetTasksDueWithin(sl.ctx, int(sl.loop.Seconds()))
 	if err != nil {
 		sl.logger.Error("failed to get tasks from storage", zap.Error(err))
 		return
