@@ -2,7 +2,6 @@ package http
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strconv"
 
@@ -19,14 +18,14 @@ type TaskDTOResponse struct {
 	Type        string  `json:"type"`
 	Config      *string `json:"config"`
 	Status      string  `json:"status"`
-	IntervalSec int64   `json:"interval_sec"`
-	NextRunAt   int64   `json:"next_run_at"`
-	LastRunAt   *int64  `json:"last_run_at,omitempty"`
-	LastError   *string `json:"last_error,omitempty"`
-	LockedBy    *string `json:"locked_by,omitempty"`
-	LockedAt    *int64  `json:"locked_at,omitempty"`
-	UpdatedAt   int64   `json:"updated_at"`
-	CreatedAt   int64   `json:"created_at"`
+	IntervalSec int64   `json:"intervalSec"`
+	NextRunAt   int64   `json:"nextRunAt"`
+	LastRunAt   *int64  `json:"lastRunAt"`
+	LastError   *string `json:"lastError"`
+	LockedBy    *string `json:"lockedBy"`
+	LockedAt    *int64  `json:"lockedAt"`
+	UpdatedAt   int64   `json:"updatedAt"`
+	CreatedAt   int64   `json:"createdAt"`
 }
 
 func TaskDTOFromDomain(task domain.Task) TaskDTOResponse {
@@ -58,7 +57,10 @@ func configFromRaw(raw json.RawMessage) *string {
 func parseTaskID(r *http.Request) (int64, error) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err != nil || id <= 0 {
-		return 0, fmt.Errorf("%w: invalid task id", apperr.ErrInvalidArgument)
+		return 0, apperr.NewValidationError(apperr.FieldError{
+			Name:    "id",
+			Message: "invalid task id",
+		})
 	}
 	return id, nil
 }

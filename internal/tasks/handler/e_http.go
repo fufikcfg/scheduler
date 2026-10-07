@@ -76,23 +76,25 @@ func (h *HTTPHandler) Before(ctx context.Context, task *domain.Task, data map[st
 		events.EventTaskStarted,
 		task.ID,
 		statuses.StatusRunning,
-		map[string]any{},
+		map[string]any{
+			"worker_id": data["worker_id"],
+		},
 	))
 	return nil
 }
 
-func (h *HTTPHandler) Execute(ctx context.Context, task *domain.Task, data map[string]any) (*TaskResult, error) {
+func (h *HTTPHandler) Execute(ctx context.Context, task *domain.Task, data map[string]any) (*TaskExecution, error) {
 	cfg, ok := data["config"].(*HTTPConfig)
 	if !ok || cfg == nil {
 		err := fmt.Errorf("task %d: http config is not prepared", task.ID)
 		h.fail(task, err)
-		return &TaskResult{Success: false, Error: err}, nil
+		return NewFailedExecution(err), nil
 	}
 
 	payload, err := cfg.payload()
 	if err != nil {
 		h.fail(task, err)
-		return &TaskResult{Success: false, Error: err}, nil
+		return NewFailedExecution(err), nil
 	}
 
 	execCtx, cancel := context.WithTimeout(ctx, cfg.timeout())
@@ -105,7 +107,7 @@ func (h *HTTPHandler) Execute(ctx context.Context, task *domain.Task, data map[s
 	req, err := http.NewRequestWithContext(execCtx, cfg.method(), cfg.URL, body)
 	if err != nil {
 		h.fail(task, err)
-		return &TaskResult{Success: false, Error: err}, nil
+		return NewFailedExecution(err), nil
 	}
 	req.Header.Set("User-Agent", "scheduler")
 	if len(payload) > 0 && !hasHeader(cfg.Headers, "Content-Type") {
@@ -124,8 +126,9 @@ func (h *HTTPHandler) Execute(ctx context.Context, task *domain.Task, data map[s
 	resp, err := client.Do(req)
 	duration := time.Since(start)
 	if err != nil {
-		h.fail(task, err)
-		return &TaskResult{Success: false, Error: fmt.Errorf("http request: %w", err)}, nil
+		execErr := fmt.Errorf("http request: %w", err)
+		h.fail(task, execErr)
+		return NewFailedExecution(execErr), nil
 	}
 	defer func(Body io.ReadCloser) {
 		err := Body.Close()
@@ -136,8 +139,9 @@ func (h *HTTPHandler) Execute(ctx context.Context, task *domain.Task, data map[s
 
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		h.fail(task, err)
-		return &TaskResult{Success: false, Error: fmt.Errorf("read response: %w", err)}, nil
+		execErr := fmt.Errorf("read response: %w", err)
+		h.fail(task, execErr)
+		return NewFailedExecution(execErr), nil
 	}
 	data["output"] = trimBody(respBody)
 	data["status_code"] = resp.StatusCode
@@ -145,19 +149,16 @@ func (h *HTTPHandler) Execute(ctx context.Context, task *domain.Task, data map[s
 	if !cfg.accepts(resp.StatusCode) {
 		err := fmt.Errorf("unexpected status %d: %s", resp.StatusCode, trimBody(respBody))
 		h.fail(task, err)
-		return &TaskResult{Success: false, Error: err}, nil
+		return NewFailedExecution(err), nil
 	}
 
-	return &TaskResult{
-		Success: true,
-		Data: map[string]any{
-			"duration":    duration.String(),
-			"status_code": resp.StatusCode,
-		},
-	}, nil
+	return NewSuccessExecution(map[string]any{
+		"duration":    duration.String(),
+		"status_code": resp.StatusCode,
+	}), nil
 }
 
-func (h *HTTPHandler) After(ctx context.Context, task *domain.Task, result *TaskResult, data map[string]any) error {
+func (h *HTTPHandler) After(ctx context.Context, task *domain.Task, result *TaskExecution, data map[string]any) error {
 	fields := []zap.Field{
 		zap.Int64("task_id", task.ID),
 		zap.String("task_name", task.Name),
@@ -170,7 +171,7 @@ func (h *HTTPHandler) After(ctx context.Context, task *domain.Task, result *Task
 	}
 	h.logger.Info("http task finished", fields...)
 
-	if result != nil && result.Success {
+	if result.OK() {
 		h.observer.Send(events.NewEvent(
 			events.EventTaskFinished,
 			task.ID,

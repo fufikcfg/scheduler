@@ -26,7 +26,10 @@ func init() {
 
 func Validate(r *http.Request, dest any) error {
 	if err := json.NewDecoder(r.Body).Decode(dest); err != nil {
-		return fmt.Errorf("%w: invalid JSON body: %s", apperr.ErrInvalidArgument, err.Error())
+		return apperr.NewValidationError(apperr.FieldError{
+			Name:    "body",
+			Message: "invalid JSON body: " + err.Error(),
+		})
 	}
 	if err := _validator.Struct(dest); err != nil {
 		return formatValidationError(err)
@@ -40,11 +43,14 @@ func formatValidationError(err error) error {
 		return fmt.Errorf("%w: %s", apperr.ErrInvalidArgument, err.Error())
 	}
 
-	msgs := make([]string, 0, len(ve))
+	fields := make([]apperr.FieldError, 0, len(ve))
 	for _, fe := range ve {
-		msgs = append(msgs, fieldMessage(fe))
+		fields = append(fields, apperr.FieldError{
+			Name:    fe.Field(),
+			Message: fieldMessage(fe),
+		})
 	}
-	return fmt.Errorf("%w: %s", apperr.ErrInvalidArgument, strings.Join(msgs, "; "))
+	return apperr.NewValidationError(fields...)
 }
 
 func fieldMessage(fe validator.FieldError) string {

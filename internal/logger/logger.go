@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
-	"time"
 
 	"github.com/fufikcfg/scheduler/internal/bootstrap"
 	"github.com/fufikcfg/scheduler/internal/ctxkey"
@@ -16,13 +14,20 @@ import (
 
 type Logger struct {
 	*zap.Logger
-	file *os.File
 }
 
-func NewLogger(config Config) (*Logger, error) {
-	zapLevel := zap.NewAtomicLevel()
-	if err := zapLevel.UnmarshalText([]byte(config.Level)); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal level: %w", err)
+type Bundle struct {
+	Runtime *Logger
+	API     *Logger
+
+	runtimeFile *rotatingFile
+	apiFile     *rotatingFile
+}
+
+func NewBundle(config Config) (*Bundle, error) {
+	level, err := parseLevel(config.Level)
+	if err != nil {
+		return nil, err
 	}
 
 	baseDir, err := bootstrap.ResolveWorkDir()
@@ -30,49 +35,92 @@ func NewLogger(config Config) (*Logger, error) {
 		return nil, fmt.Errorf("resolve work dir: %w", err)
 	}
 	logDir := pathutil.Resolve(config.Path, baseDir)
-
 	if err := os.MkdirAll(logDir, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create directory: %w", err)
 	}
 
-	timestamp := time.Now().UTC().Format("02.01.2006")
-	logFilePath := filepath.Join(
-		logDir,
-		fmt.Sprintf("%s.log", timestamp),
-	)
-
-	logFIle, err := os.OpenFile(logFilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	runtimeFile, err := newRotatingFile(logDir, config.AppName, kindRuntime, config.maxSizeBytes())
 	if err != nil {
-		return nil, fmt.Errorf("failed to open log file: %w", err)
+		return nil, err
 	}
-	zapConfig := zap.NewDevelopmentEncoderConfig()
-	zapConfig.EncodeTime = zapcore.TimeEncoderOfLayout("2006-01-02 15:04:05.000")
+	apiFile, err := newRotatingFile(logDir, config.AppName, kindAPI, config.maxSizeBytes())
+	if err != nil {
+		_ = runtimeFile.Close()
+		return nil, err
+	}
 
-	zapEncoder := zapcore.NewConsoleEncoder(zapConfig)
-	core := zapcore.NewTee(
-		zapcore.NewCore(zapEncoder, zapcore.AddSync(os.Stdout), zapLevel),
-		zapcore.NewCore(zapEncoder, zapcore.AddSync(logFIle), zapLevel),
-	)
+	// Lock + no-op Sync: на Windows Sync(stdout) / блокировка консоли
+	// может подвесить shutdown и «съесть» обработку Ctrl+C.
+	stdout := zapcore.Lock(zapcore.AddSync(nopSyncWriter{os.Stdout}))
 
-	zapLogger := zap.New(core, zap.AddCaller())
+	runtimeLogger := zap.New(zapcore.NewTee(
+		newStandardCore(level, stdout),
+		newStandardCore(level, zapcore.AddSync(runtimeFile)),
+	))
+	apiLogger := zap.New(zapcore.NewTee(
+		newStandardCore(level, stdout),
+		newStandardCore(level, zapcore.AddSync(apiFile)),
+	))
 
-	return &Logger{
-		Logger: zapLogger,
-		file:   logFIle,
+	return &Bundle{
+		Runtime:     &Logger{Logger: runtimeLogger},
+		API:         &Logger{Logger: apiLogger},
+		runtimeFile: runtimeFile,
+		apiFile:     apiFile,
 	}, nil
+}
+
+func parseLevel(raw string) (zapcore.Level, error) {
+	var level zapcore.Level
+	if err := level.UnmarshalText([]byte(raw)); err != nil {
+		return level, fmt.Errorf("failed to unmarshal level: %w", err)
+	}
+	return level, nil
 }
 
 func FromContext(ctx context.Context) *Logger {
 	logger, ok := ctx.Value(ctxkey.Logger).(*Logger)
-	if !ok {
-		zap.L().Error("logger not in context, use default logger")
+	if !ok || logger == nil {
 		return &Logger{Logger: zap.NewNop()}
 	}
 	return logger
 }
 
-func (l *Logger) Close() {
-	if err := l.file.Close(); err != nil {
-		fmt.Println("failed to close logger:%w", err)
+func (b *Bundle) Sync() error {
+	var first error
+	if b.Runtime != nil {
+		if err := b.Runtime.Sync(); err != nil && first == nil {
+			first = err
+		}
+	}
+	if b.API != nil {
+		if err := b.API.Sync(); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+func (b *Bundle) Close() {
+	if b.runtimeFile != nil {
+		_ = b.runtimeFile.Sync()
+		_ = b.runtimeFile.Close()
+	}
+	if b.apiFile != nil {
+		_ = b.apiFile.Sync()
+		_ = b.apiFile.Close()
+	}
+}
+
+type nopSyncWriter struct {
+	w *os.File
+}
+
+func (n nopSyncWriter) Write(p []byte) (int, error) { return n.w.Write(p) }
+func (n nopSyncWriter) Sync() error                 { return nil }
+
+func (l *Logger) Critical(msg string, fields ...zap.Field) {
+	if ce := l.Logger.Check(CriticalLevel, msg); ce != nil {
+		ce.Write(fields...)
 	}
 }

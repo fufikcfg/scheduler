@@ -52,6 +52,11 @@ func Main() error {
 		return err
 	}
 
+	// Из консоли (Makefile.bat run) — обычный SIGINT, не обёртка службы.
+	if kservice.Interactive() {
+		return app.RunInteractive()
+	}
+
 	cfg, err := NewConfig()
 	if err != nil {
 		return err

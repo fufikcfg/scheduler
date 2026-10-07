@@ -16,18 +16,23 @@ func (s *TasksService) CreateTask(task domain.Task) (domain.Task, error) {
 	}
 
 	now := time.Now().Unix()
-	task.Enabled = true
-	task.StatusID = int64(statuses.StatusPending)
 	task.CreatedAt = now
 	task.UpdatedAt = now
 	task.NextRunAt = now + task.IntervalSec
+	if task.Enabled {
+		task.StatusID = int64(statuses.StatusPending)
+	} else {
+		task.StatusID = int64(statuses.StatusDisabled)
+	}
 
 	created, err := s.tasksRepository.CreateTask(task)
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("failed create task: %w", err)
 	}
 
-	s.heap.Upsert(&created)
+	if created.Enabled {
+		s.heap.Upsert(&created)
+	}
 	return created, nil
 }
 

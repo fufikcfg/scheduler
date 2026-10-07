@@ -44,12 +44,14 @@ func NewTaskUninitialized(
 	type_ string,
 	config *string,
 	intervalSec int64,
+	enabled bool,
 ) Task {
 	return Task{
 		ID:          UninitializedID,
 		Name:        name,
 		Type:        type_,
 		Config:      config,
+		Enabled:     enabled,
 		IntervalSec: intervalSec,
 		NextRunAt:   intervalSec,
 		UpdatedAt:   UninitializedUpdatedAt,

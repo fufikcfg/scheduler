@@ -30,6 +30,7 @@ type SchedulerLoop struct {
 	logger  *logger.Logger
 	jobs    chan *domain.Task
 	claimer TaskClaimer
+	done    chan struct{}
 }
 
 func NewSchedulerLoop(
@@ -43,10 +44,12 @@ func NewSchedulerLoop(
 		logger:  logger,
 		jobs:    jobs,
 		claimer: claimer,
+		done:    make(chan struct{}),
 	}
 }
 
 func (sl *SchedulerLoop) Start(ctx context.Context) {
+	defer close(sl.done)
 	sl.logger.Info("starting scheduler loops")
 
 	for {
@@ -58,6 +61,10 @@ func (sl *SchedulerLoop) Start(ctx context.Context) {
 			sl.processNextTask(ctx)
 		}
 	}
+}
+
+func (sl *SchedulerLoop) Wait() {
+	<-sl.done
 }
 
 func (sl *SchedulerLoop) processNextTask(ctx context.Context) {

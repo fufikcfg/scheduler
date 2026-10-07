@@ -50,24 +50,16 @@ func (w *Worker) run(ctx context.Context, id int) {
 	defer w.wg.Done()
 	w.logger.Debug("worker started", zap.Int("worker_id", id))
 
-	for {
-		select {
-		case <-ctx.Done():
-			w.logger.Info("stopping worker", zap.Int("worker_id", id))
-			return
-		case task, ok := <-w.jobs:
-			if !ok {
-				w.logger.Info("worker channel closed")
-				return
-			}
-			w.logger.Debug("worker processing task",
-				zap.Int("worker_id", id),
-				zap.Int64("task_id", task.ID),
-				zap.String("task_name", task.Name),
-			)
-			w.executeTask(ctx, task, id)
-		}
+	for task := range w.jobs {
+		w.logger.Debug("worker processing task",
+			zap.Int("worker_id", id),
+			zap.Int64("task_id", task.ID),
+			zap.String("task_name", task.Name),
+		)
+		w.executeTask(ctx, task, id)
 	}
+
+	w.logger.Info("worker channel closed", zap.Int("worker_id", id))
 }
 
 func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID int) {
@@ -85,8 +77,12 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID in
 	data := make(map[string]any)
 	data["worker_id"] = workerID
 
+	// Before/After без cancel — успеть зафиксировать статус при shutdown.
+	// Execute с ctx — Ctrl+C убивает shell/http через CommandContext.
+	finalizeCtx := context.WithoutCancel(ctx)
+
 	w.logger.Debug("executing before hook", zap.Int64("task_id", task.ID))
-	if err := taskHandler.Before(ctx, task, data); err != nil {
+	if err := taskHandler.Before(finalizeCtx, task, data); err != nil {
 		w.logger.Error("Before hook failed",
 			zap.Int64("task_id", task.ID),
 			zap.Error(err),
@@ -105,30 +101,29 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID in
 		if err == nil {
 			err = fmt.Errorf("task handler returned no result")
 		}
-		result = &handler.TaskResult{
-			Success: false,
-			Error:   err,
-		}
+		result = handler.NewFailedExecution(err)
 		w.notifyFailed(task, err)
 	}
 
 	w.logger.Debug("executing after hook", zap.Int64("task_id", task.ID))
-	if err := taskHandler.After(ctx, task, result, data); err != nil {
+	if err := taskHandler.After(finalizeCtx, task, result, data); err != nil {
 		w.logger.Error("after hook failed",
 			zap.Int64("task_id", task.ID),
 			zap.Error(err),
 		)
 	}
 
-	if result.Success {
+	if result.OK() {
 		w.logger.Info("task executed successfully",
 			zap.Int64("task_id", task.ID),
 			zap.String("task_type", task.Type),
+			zap.String("status", result.Status.String()),
 		)
 	} else {
 		w.logger.Error("task execution failed",
 			zap.Int64("task_id", task.ID),
 			zap.String("task_type", task.Type),
+			zap.String("status", result.Status.String()),
 			zap.Error(result.Error),
 		)
 	}

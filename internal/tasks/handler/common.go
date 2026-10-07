@@ -7,22 +7,39 @@ import (
 	"io"
 	"strings"
 
+	"github.com/fufikcfg/scheduler/internal/statuses"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
-// TODO: Отрефакторить, вместо Success bool использовать Statuses + поменять имя структуры на мб Run или TaskExecution
+type TaskExecution struct {
+	Status statuses.StatusID
+	Error  error
+	Data   map[string]any
+}
 
-type TaskResult struct {
-	Success bool
-	Error   error
-	Data    map[string]any
+func NewSuccessExecution(data map[string]any) *TaskExecution {
+	return &TaskExecution{
+		Status: statuses.StatusSuccess,
+		Data:   data,
+	}
+}
+
+func NewFailedExecution(err error) *TaskExecution {
+	return &TaskExecution{
+		Status: statuses.StatusFailed,
+		Error:  err,
+	}
+}
+
+func (e *TaskExecution) OK() bool {
+	return e != nil && e.Status == statuses.StatusSuccess
 }
 
 type TaskHandler interface {
 	ValidateConfig(config *string) error
 	Before(ctx context.Context, task *domain.Task, data map[string]any) error
-	Execute(ctx context.Context, task *domain.Task, data map[string]any) (*TaskResult, error)
-	After(ctx context.Context, task *domain.Task, result *TaskResult, data map[string]any) error
+	Execute(ctx context.Context, task *domain.Task, data map[string]any) (*TaskExecution, error)
+	After(ctx context.Context, task *domain.Task, result *TaskExecution, data map[string]any) error
 }
 
 func decodeJSONConfig(config *string, dest any) error {

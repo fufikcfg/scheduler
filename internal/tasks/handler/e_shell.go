@@ -71,13 +71,15 @@ func (h *ShellHandler) Before(ctx context.Context, task *domain.Task, data map[s
 		events.EventTaskStarted,
 		task.ID,
 		statuses.StatusRunning,
-		map[string]any{},
+		map[string]any{
+			"worker_id": data["worker_id"],
+		},
 	))
 
 	return nil
 }
 
-func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[string]any) (*TaskResult, error) {
+func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[string]any) (*TaskExecution, error) {
 	cfg := data["config"].(*ShellConfig)
 
 	timeout := 30 * time.Second
@@ -92,6 +94,7 @@ func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[
 	if cfg.WorkDir != "" {
 		cmd.Dir = cfg.WorkDir
 	}
+	detachCmdFromConsole(cmd)
 
 	start := time.Now()
 	output, err := cmd.CombinedOutput()
@@ -100,29 +103,24 @@ func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[
 	data["output"] = string(output)
 
 	if err != nil {
+		execErr := fmt.Errorf("exit error: %w", err)
 		h.observer.Send(events.NewEvent(
 			events.EventTaskFailed,
 			task.ID,
 			statuses.StatusFailed,
 			map[string]any{
-				"error":        err,
+				"error":        execErr,
 				"interval_sec": task.IntervalSec,
 			},
 		))
 
-		return &TaskResult{
-			Success: false,
-			Error:   fmt.Errorf("exit error: %w", err),
-		}, nil
+		return NewFailedExecution(execErr), nil
 	}
 
-	return &TaskResult{
-		Success: true,
-		Data:    map[string]any{"duration": duration.String()},
-	}, nil
+	return NewSuccessExecution(map[string]any{"duration": duration.String()}), nil
 }
 
-func (h *ShellHandler) After(ctx context.Context, task *domain.Task, result *TaskResult, data map[string]any) error {
+func (h *ShellHandler) After(ctx context.Context, task *domain.Task, result *TaskExecution, data map[string]any) error {
 	if out, ok := data["output"].(string); ok && out != "" {
 		h.logger.Info("shell task output",
 			zap.Int64("task_id", task.ID),
@@ -130,7 +128,7 @@ func (h *ShellHandler) After(ctx context.Context, task *domain.Task, result *Tas
 		)
 	}
 
-	if result.Success {
+	if result.OK() {
 		h.observer.Send(events.NewEvent(
 			events.EventTaskFinished,
 			task.ID,

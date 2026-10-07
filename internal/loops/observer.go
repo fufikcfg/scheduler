@@ -2,6 +2,7 @@ package loops
 
 import (
 	"context"
+	"sync"
 
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
@@ -12,53 +13,74 @@ import (
 // Observer
 // Слушает состояние задач и обновляет их
 type Observer struct {
-	ctx      context.Context
 	events   chan events.Event
 	registry *obshandlers.HandlerRegistry
 	logger   *logger.Logger
+
+	mu     sync.RWMutex
+	closed bool
+	done   chan struct{}
 }
 
 func NewObserver(
-	ctx context.Context,
 	registry *obshandlers.HandlerRegistry,
 	logger *logger.Logger,
 ) *Observer {
 	return &Observer{
-		ctx:      ctx,
 		events:   make(chan events.Event, 1000),
 		registry: registry,
 		logger:   logger,
+		done:     make(chan struct{}),
 	}
 }
 
 func (o *Observer) Send(event events.Event) {
-	select {
-	case o.events <- event:
-		o.logger.Debug("event sent",
-			zap.String("type", string(event.Type)),
-			zap.Int64("task_id", event.TaskID),
-		)
-	case <-o.ctx.Done():
+	o.mu.RLock()
+	closed := o.closed
+	o.mu.RUnlock()
+	if closed {
 		o.logger.Warn("observer stopped, dropping event",
 			zap.String("type", string(event.Type)),
 			zap.Int64("task_id", event.TaskID),
 		)
+		return
 	}
+
+	defer func() {
+		if recover() != nil {
+			o.logger.Warn("observer stopped, dropping event",
+				zap.String("type", string(event.Type)),
+				zap.Int64("task_id", event.TaskID),
+			)
+		}
+	}()
+
+	o.events <- event
+	o.logger.Debug("event sent",
+		zap.String("type", string(event.Type)),
+		zap.Int64("task_id", event.TaskID),
+	)
 }
 
 func (o *Observer) Listen() {
+	defer close(o.done)
 	o.logger.Info("observer started listening for events")
 
-	for {
-		select {
-		case <-o.ctx.Done():
-			o.logger.Info("observer stopped")
-			return
-
-		case event := <-o.events:
-			o.processEvent(event)
-		}
+	for event := range o.events {
+		o.processEvent(event)
 	}
+
+	o.logger.Info("observer stopped")
+}
+
+func (o *Observer) Stop() {
+	o.mu.Lock()
+	if !o.closed {
+		o.closed = true
+		close(o.events)
+	}
+	o.mu.Unlock()
+	<-o.done
 }
 
 func (o *Observer) processEvent(event events.Event) {
@@ -77,7 +99,7 @@ func (o *Observer) processEvent(event events.Event) {
 		return
 	}
 
-	if err := handler.Handle(o.ctx, event); err != nil {
+	if err := handler.Handle(context.Background(), event); err != nil {
 		o.logger.Error("failed to process event",
 			zap.String("type", string(event.Type)),
 			zap.Int64("task_id", event.TaskID),

@@ -12,12 +12,13 @@ import (
 
 type TasksHandler struct {
 	taskService TasksService
+	apiConfig   server.APIConfig
 }
 
 type TasksService interface {
 	CreateTask(task domain.Task) (domain.Task, error)
 	GetTask(ctx context.Context, taskID int64) (domain.Task, error)
-	ListTasks(ctx context.Context, filter repository.ListFilter) ([]domain.Task, error)
+	ListTasks(ctx context.Context, filter repository.ListFilter) (repository.ListResult, error)
 	UpdateTaskFields(ctx context.Context, taskID int64, update service.TaskUpdate) (domain.Task, error)
 	DeleteTask(ctx context.Context, taskID int64) error
 	MarkAsEnabled(ctx context.Context, taskID int64) error
@@ -25,9 +26,10 @@ type TasksService interface {
 	RunTaskNow(ctx context.Context, taskID int64) (domain.Task, error)
 }
 
-func NewTasksHandler(taskService TasksService) *TasksHandler {
+func NewTasksHandler(taskService TasksService, apiConfig server.APIConfig) *TasksHandler {
 	return &TasksHandler{
 		taskService: taskService,
+		apiConfig:   apiConfig,
 	}
 }
 

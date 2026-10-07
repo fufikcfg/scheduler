@@ -1,8 +1,8 @@
 package http
 
 import (
-	"fmt"
 	"net/http"
+	"strconv"
 
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/transport/http/response"
@@ -14,17 +14,23 @@ func (h *TasksHandler) GetTask(w http.ResponseWriter, r *http.Request) {
 
 	taskID, err := parseTaskID(r)
 	if err != nil {
-		responseHandler.ErrorResponse(err, "failed validate task id")
+		responseHandler.Error(err, "failed validate task id")
 		return
 	}
 
 	task, err := h.taskService.GetTask(ctx, taskID)
 	if err != nil {
-		responseHandler.ErrorResponse(err, "failed get task")
+		responseHandler.Error(err, "failed get task")
 		return
 	}
 
-	responseHandler.Response(http.StatusOK, TaskDTOFromDomain(task))
+	payload, err := response.SelectFields(TaskDTOFromDomain(task), r.URL.Query().Get("fields"))
+	if err != nil {
+		responseHandler.Error(err, "failed validate get task")
+		return
+	}
+
+	responseHandler.Success(http.StatusOK, payload)
 }
 
 func (h *TasksHandler) DeleteTask(w http.ResponseWriter, r *http.Request) {
@@ -33,18 +39,17 @@ func (h *TasksHandler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 
 	taskID, err := parseTaskID(r)
 	if err != nil {
-		responseHandler.ErrorResponse(err, "failed validate task id")
+		responseHandler.Error(err, "failed validate task id")
 		return
 	}
 
 	if err := h.taskService.DeleteTask(ctx, taskID); err != nil {
-		responseHandler.ErrorResponse(err, "failed delete task")
+		responseHandler.Error(err, "failed delete task")
 		return
 	}
 
-	responseHandler.Response(http.StatusOK, map[string]string{
-		"status": "deleted",
-		"id":     fmt.Sprintf("%d", taskID),
+	responseHandler.Success(http.StatusOK, map[string]string{
+		"id": strconv.FormatInt(taskID, 10),
 	})
 }
 
@@ -62,7 +67,7 @@ func (h *TasksHandler) setEnabled(w http.ResponseWriter, r *http.Request, enable
 
 	taskID, err := parseTaskID(r)
 	if err != nil {
-		responseHandler.ErrorResponse(err, "failed validate task id")
+		responseHandler.Error(err, "failed validate task id")
 		return
 	}
 
@@ -76,17 +81,17 @@ func (h *TasksHandler) setEnabled(w http.ResponseWriter, r *http.Request, enable
 		if enabled {
 			msg = "failed enable task"
 		}
-		responseHandler.ErrorResponse(err, msg)
+		responseHandler.Error(err, msg)
 		return
 	}
 
 	task, err := h.taskService.GetTask(ctx, taskID)
 	if err != nil {
-		responseHandler.ErrorResponse(err, "failed get task")
+		responseHandler.Error(err, "failed get task")
 		return
 	}
 
-	responseHandler.Response(http.StatusOK, TaskDTOFromDomain(task))
+	responseHandler.Success(http.StatusOK, TaskDTOFromDomain(task))
 }
 
 func (h *TasksHandler) RunTask(w http.ResponseWriter, r *http.Request) {
@@ -95,15 +100,15 @@ func (h *TasksHandler) RunTask(w http.ResponseWriter, r *http.Request) {
 
 	taskID, err := parseTaskID(r)
 	if err != nil {
-		responseHandler.ErrorResponse(err, "failed validate task id")
+		responseHandler.Error(err, "failed validate task id")
 		return
 	}
 
 	task, err := h.taskService.RunTaskNow(ctx, taskID)
 	if err != nil {
-		responseHandler.ErrorResponse(err, "failed run task")
+		responseHandler.Error(err, "failed run task")
 		return
 	}
 
-	responseHandler.Response(http.StatusAccepted, TaskDTOFromDomain(task))
+	responseHandler.Success(http.StatusAccepted, TaskDTOFromDomain(task))
 }

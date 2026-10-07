@@ -33,8 +33,6 @@ func NewConfig() (*kservice.Config, error) {
 	}, nil
 }
 
-// Control handles install/uninstall/start/stop/restart without starting the app.
-// Returns handled=true when args[0] is a service control command.
 func Control(args []string) (handled bool, err error) {
 	if len(args) == 0 {
 		return false, nil

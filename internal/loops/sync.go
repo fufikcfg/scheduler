@@ -24,6 +24,7 @@ type SyncLoop struct {
 	tasks       *service.TasksService
 	heap        *minheap.TaskHeap
 	logger      *logger.Logger
+	done        chan struct{}
 }
 
 func NewSyncLoop(
@@ -41,14 +42,22 @@ func NewSyncLoop(
 		tasks:       tasks,
 		heap:        heap,
 		logger:      logger,
+		done:        make(chan struct{}),
 	}
 }
 
 func (sl *SyncLoop) CheckoutStorage() {
+	if sl.ctx.Err() != nil {
+		return
+	}
+
 	if sl.lockTimeout > 0 {
 		olderThan := time.Now().Unix() - int64(sl.lockTimeout.Seconds())
 		unlocked, err := sl.tasks.UnlockStale(sl.ctx, olderThan)
 		if err != nil {
+			if sl.ctx.Err() != nil {
+				return
+			}
 			sl.logger.Error("failed to unlock stale tasks", zap.Error(err))
 			sl.heap.ExpireInFlight(olderThan)
 		} else if unlocked > 0 {
@@ -59,8 +68,15 @@ func (sl *SyncLoop) CheckoutStorage() {
 		}
 	}
 
+	if sl.ctx.Err() != nil {
+		return
+	}
+
 	tasks, err := sl.tasks.GetTasksDueWithin(sl.ctx, int(sl.loop.Seconds()))
 	if err != nil {
+		if sl.ctx.Err() != nil {
+			return
+		}
 		sl.logger.Error("failed to get tasks from storage", zap.Error(err))
 		return
 	}
@@ -120,6 +136,8 @@ func ShouldAdopt(inFlight bool, scheduled *domain.Task, stored domain.Task) bool
 }
 
 func (sl *SyncLoop) Start() {
+	defer close(sl.done)
+
 	sl.CheckoutStorage()
 	ticker := time.NewTicker(sl.loop)
 	defer ticker.Stop()
@@ -133,4 +151,8 @@ func (sl *SyncLoop) Start() {
 			sl.CheckoutStorage()
 		}
 	}
+}
+
+func (sl *SyncLoop) Wait() {
+	<-sl.done
 }

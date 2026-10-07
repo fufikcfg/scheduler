@@ -8,7 +8,9 @@ import (
 )
 
 type Config struct {
-	Key         string        `envconfig:"KEY" required:"true"`
+	Key         string        `envconfig:"KEY"`
+	AllowIP     string        `envconfig:"ALLOW_IP"`
+	Name        string        `envconfig:"NAME" default:"scheduler"`
 	SyncLoop    time.Duration `envconfig:"SYNC_LOOP" required:"true"`
 	LockTimeout time.Duration `envconfig:"LOCK_TIMEOUT" default:"5m"`
 	WorkerLimit int           `envconfig:"WORKER_LIMIT" required:"true"`
@@ -21,6 +23,9 @@ func NewConfig() (Config, error) {
 
 	if err := envconfig.Process("APP", &config); err != nil {
 		return Config{}, fmt.Errorf("env app vars: %w", err)
+	}
+	if config.Name == "" {
+		config.Name = "scheduler"
 	}
 
 	return config, nil

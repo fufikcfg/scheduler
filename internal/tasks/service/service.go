@@ -21,7 +21,7 @@ type TasksService struct {
 type TasksRepository interface {
 	CreateTask(task domain.Task) (domain.Task, error)
 	GetTask(ctx context.Context, taskID int64) (domain.Task, error)
-	ListTasks(ctx context.Context, filter repository.ListFilter) ([]domain.Task, error)
+	ListTasks(ctx context.Context, filter repository.ListFilter) (repository.ListResult, error)
 	GetTasksDueWithin(ctx context.Context, seconds int) ([]domain.Task, error)
 	UpdateTask(ctx context.Context, taskID int64, fields map[string]any) error
 	DeleteTask(ctx context.Context, taskID int64) error

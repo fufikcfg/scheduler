@@ -2,19 +2,26 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"time"
 
 	"github.com/fufikcfg/scheduler/internal/logger"
+	"github.com/fufikcfg/scheduler/internal/loops"
 	"github.com/fufikcfg/scheduler/internal/repository/pg/pool"
 	"github.com/fufikcfg/scheduler/internal/transport/http/server"
 	"github.com/fufikcfg/scheduler/internal/workers"
 )
 
 type App struct {
-	config *Config
-	logger *logger.Logger
-	server *server.Server
-	worker *workers.Worker
-	pool   pool.Pool
+	logBundle *logger.Bundle
+	logger    *logger.Logger
+	server    *server.Server
+	worker    *workers.Worker
+	syncLoop  *loops.SyncLoop
+	scheduler *loops.SchedulerLoop
+	observer  *loops.Observer
+	pool      pool.Pool
 }
 
 func (a *App) Run(ctx context.Context) error {
@@ -23,10 +30,34 @@ func (a *App) Run(ctx context.Context) error {
 }
 
 func (a *App) Close() {
-	a.logger.Info("stopping server")
-	a.worker.Stop()
-	if a.pool != nil {
-		a.pool.Close()
+	fmt.Fprintln(os.Stderr, "stopping application")
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if a.scheduler != nil {
+			a.scheduler.Wait()
+		}
+		if a.syncLoop != nil {
+			a.syncLoop.Wait()
+		}
+		if a.worker != nil {
+			a.worker.Stop()
+		}
+		if a.observer != nil {
+			a.observer.Stop()
+		}
+		if a.pool != nil {
+			a.pool.Close()
+		}
+		if a.logBundle != nil {
+			a.logBundle.Close()
+		}
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(closeTimeout):
+		fmt.Fprintf(os.Stderr, "graceful stop timed out after %s\n", closeTimeout)
 	}
-	_ = a.logger.Sync()
 }

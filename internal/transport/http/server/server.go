@@ -13,6 +13,7 @@ import (
 
 type Server struct {
 	config      Config
+	apiConfig   APIConfig
 	logger      *logger.Logger
 	router      *Router
 	server      *http.Server
@@ -21,13 +22,16 @@ type Server struct {
 
 func NewServer(
 	config Config,
+	apiConfig APIConfig,
 	logger *logger.Logger,
+	auth middleware.AuthConfig,
 ) *Server {
-	router := NewRouter("api", middleware.GetMiddlewares(logger))
+	router := NewRouter("api", middleware.GetMiddlewares(logger, auth))
 	return &Server{
-		config: config,
-		logger: logger,
-		router: router,
+		config:    config,
+		apiConfig: apiConfig,
+		logger:    logger,
+		router:    router,
 		server: &http.Server{
 			Addr:    config.Addr,
 			Handler: router,
@@ -37,6 +41,10 @@ func NewServer(
 
 func (s *Server) Router() *Router {
 	return s.router
+}
+
+func (s *Server) APIConfig() APIConfig {
+	return s.apiConfig
 }
 
 func (s *Server) Run(ctx context.Context) error {

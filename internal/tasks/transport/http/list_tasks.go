@@ -1,7 +1,6 @@
 package http
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,8 +22,11 @@ func (h *TasksHandler) ListTasks(w http.ResponseWriter, r *http.Request) {
 	if raw := strings.TrimSpace(query.Get("enabled")); raw != "" {
 		enabled, err := strconv.ParseBool(raw)
 		if err != nil {
-			responseHandler.ErrorResponse(
-				fmt.Errorf("%w: enabled must be a boolean", apperr.ErrInvalidArgument),
+			responseHandler.Error(
+				apperr.NewValidationError(apperr.FieldError{
+					Name:    "enabled",
+					Message: "enabled must be a boolean",
+				}),
 				"failed validate list tasks",
 			)
 			return
@@ -39,8 +41,11 @@ func (h *TasksHandler) ListTasks(w http.ResponseWriter, r *http.Request) {
 	if raw := strings.TrimSpace(query.Get("status")); raw != "" {
 		status, err := statuses.ParseStatus(strings.ToUpper(raw))
 		if err != nil {
-			responseHandler.ErrorResponse(
-				fmt.Errorf("%w: unknown status filter", apperr.ErrInvalidArgument),
+			responseHandler.Error(
+				apperr.NewValidationError(apperr.FieldError{
+					Name:    "status",
+					Message: "unknown status filter",
+				}),
 				"failed validate list tasks",
 			)
 			return
@@ -49,19 +54,80 @@ func (h *TasksHandler) ListTasks(w http.ResponseWriter, r *http.Request) {
 		filter.StatusID = &statusID
 	}
 
-	tasks, err := h.taskService.ListTasks(ctx, filter)
+	limit, offset, err := h.parsePagination(query.Get("limit"), query.Get("offset"))
 	if err != nil {
-		responseHandler.ErrorResponse(err, "failed list tasks")
+		responseHandler.Error(err, "failed validate list tasks")
+		return
+	}
+	filter.Limit = limit
+	filter.Offset = offset
+
+	result, err := h.taskService.ListTasks(ctx, filter)
+	if err != nil {
+		responseHandler.Error(err, "failed list tasks")
 		return
 	}
 
-	items := make([]TaskDTOResponse, 0, len(tasks))
-	for _, task := range tasks {
+	items := make([]TaskDTOResponse, 0, len(result.Items))
+	for _, task := range result.Items {
 		items = append(items, TaskDTOFromDomain(task))
 	}
 
-	responseHandler.Response(http.StatusOK, map[string]any{
-		"items": items,
-		"count": len(items),
+	payload, err := response.SelectFields(items, query.Get("fields"))
+	if err != nil {
+		responseHandler.Error(err, "failed validate list tasks")
+		return
+	}
+
+	responseHandler.SuccessList(http.StatusOK, payload, response.ListMeta{
+		Limit:  limit,
+		Offset: offset,
+		Total:  result.Total,
 	})
+}
+
+func (h *TasksHandler) parsePagination(limitRaw, offsetRaw string) (int, int, error) {
+	limit := 0 // 0 = без LIMIT (все записи)
+	if strings.TrimSpace(limitRaw) != "" {
+		parsed, err := strconv.Atoi(limitRaw)
+		if err != nil {
+			return 0, 0, apperr.NewValidationError(apperr.FieldError{
+				Name:    "limit",
+				Message: "limit must be an integer",
+			})
+		}
+		if parsed < 1 {
+			return 0, 0, apperr.NewValidationError(apperr.FieldError{
+				Name:    "limit",
+				Message: "limit must be greater than or equal to 1",
+			})
+		}
+		if h.apiConfig.MaxLimit > 0 && parsed > h.apiConfig.MaxLimit {
+			return 0, 0, apperr.NewValidationError(apperr.FieldError{
+				Name:    "limit",
+				Message: "limit must be less than or equal to " + strconv.Itoa(h.apiConfig.MaxLimit),
+			})
+		}
+		limit = parsed
+	}
+
+	offset := 0
+	if strings.TrimSpace(offsetRaw) != "" {
+		parsed, err := strconv.Atoi(offsetRaw)
+		if err != nil {
+			return 0, 0, apperr.NewValidationError(apperr.FieldError{
+				Name:    "offset",
+				Message: "offset must be an integer",
+			})
+		}
+		offset = parsed
+	}
+	if offset < 0 {
+		return 0, 0, apperr.NewValidationError(apperr.FieldError{
+			Name:    "offset",
+			Message: "offset must be greater than or equal to 0",
+		})
+	}
+
+	return limit, offset, nil
 }

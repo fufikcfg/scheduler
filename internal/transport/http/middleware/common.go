@@ -2,11 +2,13 @@ package middleware
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/ctxkey"
 	"github.com/fufikcfg/scheduler/internal/logger"
+	"github.com/fufikcfg/scheduler/internal/transport/http/response"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -18,11 +20,17 @@ const (
 
 type Middleware func(http.Handler) http.Handler
 
-func GetMiddlewares(logger *logger.Logger) []Middleware {
+type AuthConfig struct {
+	APIKey   string
+	AllowIPs []string
+}
+
+func GetMiddlewares(log *logger.Logger, auth AuthConfig) []Middleware {
 	return []Middleware{
 		GetRequestID(),
-		Logger(logger),
-		Recoverer(logger),
+		Logger(log),
+		Recoverer(log),
+		Auth(auth.APIKey, auth.AllowIPs, log),
 	}
 }
 
@@ -43,7 +51,7 @@ func GetRequestID() Middleware {
 	}
 }
 
-func Logger(logger *logger.Logger) Middleware {
+func Logger(log *logger.Logger) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
@@ -62,32 +70,36 @@ func Logger(logger *logger.Logger) Middleware {
 
 				switch {
 				case ww.Status() >= 500:
-					logger.Error("server error", fields...)
+					log.Error("server error", fields...)
 				case ww.Status() >= 400:
-					logger.Warn("client warn", fields...)
+					log.Warn("client warn", fields...)
 				default:
-					logger.Debug("client handled", fields...)
+					log.Debug("client handled", fields...)
 				}
 			}()
 
-			ctx := context.WithValue(r.Context(), ctxkey.Logger, logger)
+			ctx := context.WithValue(r.Context(), ctxkey.Logger, log)
 			next.ServeHTTP(ww, r.WithContext(ctx))
 		})
 	}
 }
 
-func Recoverer(logger *logger.Logger) Middleware {
+func Recoverer(log *logger.Logger) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer func() {
-				if err := recover(); err != nil {
-					logger.Error("panic recovered",
+				if rec := recover(); rec != nil {
+					log.Error("panic recovered",
 						zap.String("path", r.URL.Path),
 						zap.String("method", r.Method),
-						zap.Any("panic", err),
+						zap.Any("panic", rec),
 						zap.Stack("stack"),
 					)
-					http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+					asErr, ok := rec.(error)
+					if !ok {
+						asErr = fmt.Errorf("%v", rec)
+					}
+					response.NewResponse(log, w).Error(asErr, "internal server error")
 				}
 			}()
 			next.ServeHTTP(w, r)
