@@ -1,6 +1,7 @@
-package sqlite
+package pg
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -23,22 +24,21 @@ func (r *TasksRepository) CreateTask(task domain.Task) (domain.Task, error) {
 		task.StatusID = int64(statuses.StatusPending)
 	}
 
-	enabled := 0
-	if task.Enabled {
-		enabled = 1
-	}
-
 	query := `
 		INSERT INTO tasks (
 		    name, enabled, type, config, status_id,
 		    anchor_at, interval_sec, next_run_at, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING` + taskColumns
 
-	row := r.sqlite.QueryRow(
+	ctx, cancel := context.WithTimeout(context.Background(), r.pool.OpTimeout())
+	defer cancel()
+
+	row := r.pool.QueryRow(
+		ctx,
 		query,
 		task.Name,
-		enabled,
+		task.Enabled,
 		task.Type,
 		task.Config,
 		task.StatusID,

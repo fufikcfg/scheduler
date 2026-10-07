@@ -12,8 +12,11 @@ key-generate:
 env:
 	@cp ./settings/.env.example ./.env
 
-sqlite:
-	@./scripts/linux/sqlite.sh
-
 migrate:
-	@goose -dir migrations sqlite3 ./storage/scheduler.db up
+	@goose -dir migrations postgres "host=$(DB_HOST) user=$(DB_USER) password=$(DB_PASSWORD) dbname=$(DB_NAME) port=$(DB_PORT) sslmode=disable" up
+
+build:
+	@./scripts/linux/build.sh
+
+build-dist:
+	@./scripts/linux/build_dist.sh $(VERSION)

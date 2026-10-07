@@ -1,4 +1,4 @@
-package sqlite
+package pg
 
 import (
 	"context"
@@ -10,18 +10,21 @@ import (
 func (r *TasksRepository) ClaimTask(ctx context.Context, taskID int64, lockedBy string, now int64) (bool, error) {
 	query := `
 		UPDATE tasks
-		SET locked_by = ?,
-		    locked_at = ?,
-		    status_id = ?,
-		    updated_at = ?
-		WHERE id = ?
-		  AND enabled = 1
+		SET locked_by = $1,
+		    locked_at = $2,
+		    status_id = $3,
+		    updated_at = $4
+		WHERE id = $5
+		  AND enabled = TRUE
 		  AND locked_by IS NULL
-		  AND status_id IN (?, ?, ?)
+		  AND status_id IN ($6, $7, $8)
 	`
 
-	result, err := r.sqlite.ExecContext(
-		ctx,
+	opCtx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
+	defer cancel()
+
+	result, err := r.pool.Exec(
+		opCtx,
 		query,
 		lockedBy,
 		now,
@@ -36,11 +39,7 @@ func (r *TasksRepository) ClaimTask(ctx context.Context, taskID int64, lockedBy 
 		return false, fmt.Errorf("failed to claim task: %w", err)
 	}
 
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return false, err
-	}
-	return affected > 0, nil
+	return result.RowsAffected() > 0, nil
 }
 
 func (r *TasksRepository) ReleaseClaim(ctx context.Context, taskID int64, lockedBy string, now int64) error {
@@ -48,15 +47,18 @@ func (r *TasksRepository) ReleaseClaim(ctx context.Context, taskID int64, locked
 		UPDATE tasks
 		SET locked_by = NULL,
 		    locked_at = NULL,
-		    status_id = ?,
-		    updated_at = ?
-		WHERE id = ?
-		  AND locked_by = ?
-		  AND status_id = ?
+		    status_id = $1,
+		    updated_at = $2
+		WHERE id = $3
+		  AND locked_by = $4
+		  AND status_id = $5
 	`
 
-	_, err := r.sqlite.ExecContext(
-		ctx,
+	opCtx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
+	defer cancel()
+
+	_, err := r.pool.Exec(
+		opCtx,
 		query,
 		int64(statuses.StatusPending),
 		now,

@@ -1,4 +1,4 @@
-package sqlite
+package pg
 
 import (
 	"context"
@@ -21,19 +21,15 @@ func (r *TasksRepository) ListTasks(ctx context.Context, filter ListFilter) ([]d
 	args := make([]any, 0, 3)
 
 	if filter.Enabled != nil {
-		enabled := 0
-		if *filter.Enabled {
-			enabled = 1
-		}
-		clauses = append(clauses, "enabled = ?")
-		args = append(args, enabled)
+		clauses = append(clauses, fmt.Sprintf("enabled = $%d", len(args)+1))
+		args = append(args, *filter.Enabled)
 	}
 	if filter.Type != nil && *filter.Type != "" {
-		clauses = append(clauses, "type = ?")
+		clauses = append(clauses, fmt.Sprintf("type = $%d", len(args)+1))
 		args = append(args, *filter.Type)
 	}
 	if filter.StatusID != nil {
-		clauses = append(clauses, "status_id = ?")
+		clauses = append(clauses, fmt.Sprintf("status_id = $%d", len(args)+1))
 		args = append(args, *filter.StatusID)
 	}
 
@@ -42,15 +38,14 @@ func (r *TasksRepository) ListTasks(ctx context.Context, filter ListFilter) ([]d
 	}
 	query += " ORDER BY next_run_at ASC, id ASC"
 
-	rows, err := r.sqlite.QueryContext(ctx, query, args...)
+	opCtx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
+	defer cancel()
+
+	rows, err := r.pool.Query(opCtx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list tasks: %w", err)
 	}
-	defer func() {
-		if closeErr := rows.Close(); closeErr != nil {
-			logger.FromContext(ctx).Warn("failed to close sqlite rows")
-		}
-	}()
+	defer rows.Close()
 
 	tasks := make([]domain.Task, 0)
 	for rows.Next() {
@@ -61,6 +56,7 @@ func (r *TasksRepository) ListTasks(ctx context.Context, filter ListFilter) ([]d
 		tasks = append(tasks, task)
 	}
 	if err := rows.Err(); err != nil {
+		logger.FromContext(ctx).Warn("failed to iterate pg rows")
 		return nil, fmt.Errorf("failed to iterate tasks: %w", err)
 	}
 

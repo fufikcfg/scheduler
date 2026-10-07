@@ -6,18 +6,27 @@ cd /d "%~dp0"
 if "%~1"=="" goto usage
 if /I "%~1"=="env" goto env
 if not exist ".env" (
-    echo .env not found. Run: Makefile.bat env
-    exit /b 1
+    if /I not "%~1"=="build" if /I not "%~1"=="build-dist" (
+        echo .env not found. Run: Makefile.bat env
+        exit /b 1
+    )
 )
 
-for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
-    if not "%%A"=="" set "%%A=%%B"
+if exist ".env" (
+    for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
+        if not "%%A"=="" set "%%A=%%B"
+    )
 )
 
 if /I "%~1"=="run" goto run
 if /I "%~1"=="key-generate" goto key_generate
-if /I "%~1"=="sqlite" goto sqlite
 if /I "%~1"=="migrate" goto migrate
+if /I "%~1"=="build" goto build
+if /I "%~1"=="build-dist" goto build_dist
+if /I "%~1"=="service-install" goto service_install
+if /I "%~1"=="service-uninstall" goto service_uninstall
+if /I "%~1"=="service-start" goto service_start
+if /I "%~1"=="service-stop" goto service_stop
 
 echo Unknown command: %~1
 goto usage
@@ -34,14 +43,52 @@ exit /b %ERRORLEVEL%
 call "%~dp0scripts\win\key_generate.bat"
 exit /b %ERRORLEVEL%
 
-:sqlite
-call "%~dp0scripts\win\sqlite.bat"
-exit /b %ERRORLEVEL%
-
 :migrate
 call "%~dp0scripts\win\migrate.bat"
 exit /b %ERRORLEVEL%
 
+:build
+call "%~dp0scripts\win\build.bat"
+exit /b %ERRORLEVEL%
+
+:build_dist
+call "%~dp0scripts\win\build_dist.bat" %~2
+exit /b %ERRORLEVEL%
+
+:service_install
+if /I not "%APP_BIN%"=="service" (
+    echo APP_BIN must be "service" for this command
+    exit /b 1
+)
+if not exist "%~dp0bin\scripts\service_install.bat" call "%~dp0scripts\win\build.bat"
+if errorlevel 1 exit /b 1
+call "%~dp0bin\scripts\service_install.bat"
+exit /b %ERRORLEVEL%
+
+:service_uninstall
+if not exist "%~dp0bin\scripts\service_uninstall.bat" (
+    echo Run: Makefile.bat build with APP_BIN=service
+    exit /b 1
+)
+call "%~dp0bin\scripts\service_uninstall.bat"
+exit /b %ERRORLEVEL%
+
+:service_start
+if not exist "%~dp0bin\scripts\service_start.bat" (
+    echo Run: Makefile.bat build with APP_BIN=service
+    exit /b 1
+)
+call "%~dp0bin\scripts\service_start.bat"
+exit /b %ERRORLEVEL%
+
+:service_stop
+if not exist "%~dp0bin\scripts\service_stop.bat" (
+    echo Run: Makefile.bat build with APP_BIN=service
+    exit /b 1
+)
+call "%~dp0bin\scripts\service_stop.bat"
+exit /b %ERRORLEVEL%
+
 :usage
-echo Usage: Makefile.bat ^<env^|key-generate^|sqlite^|migrate^|run^>
+echo Usage: Makefile.bat ^<env^|key-generate^|migrate^|run^|build^|build-dist^|service-install^|service-uninstall^|service-start^|service-stop^>
 exit /b 1

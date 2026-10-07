@@ -5,7 +5,7 @@ import (
 	"net/http"
 
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
-	repository "github.com/fufikcfg/scheduler/internal/tasks/repository/sqlite"
+	repository "github.com/fufikcfg/scheduler/internal/tasks/repository/pg"
 	"github.com/fufikcfg/scheduler/internal/tasks/service"
 	"github.com/fufikcfg/scheduler/internal/transport/http/server"
 )

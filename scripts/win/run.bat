@@ -1,10 +1,8 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions EnableDelayedExpansion
 
 set "PROJECT_ROOT=%~dp0..\.."
 for %%I in ("%PROJECT_ROOT%") do set "PROJECT_ROOT=%%~fI"
-
-echo Running %PROJECT_ROOT%\cmd\schedulerapp\main.go
 
 if exist "%PROJECT_ROOT%\.env" (
     for /f "usebackq eol=# tokens=1,* delims==" %%A in ("%PROJECT_ROOT%\.env") do (
@@ -18,5 +16,11 @@ cd /d "%PROJECT_ROOT%"
 go mod tidy
 if errorlevel 1 exit /b 1
 
-go run "%PROJECT_ROOT%\cmd\schedulerapp\main.go"
+if /I "!APP_BIN!"=="service" (
+    echo Running cmd\schedulerapp ^(mode: service^)
+    go run -tags service "%PROJECT_ROOT%\cmd\schedulerapp"
+) else (
+    echo Running cmd\schedulerapp ^(mode: binary^)
+    go run "%PROJECT_ROOT%\cmd\schedulerapp"
+)
 exit /b %ERRORLEVEL%

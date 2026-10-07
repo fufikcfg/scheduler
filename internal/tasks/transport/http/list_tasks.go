@@ -9,7 +9,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/apperr"
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/statuses"
-	repository "github.com/fufikcfg/scheduler/internal/tasks/repository/sqlite"
+	repository "github.com/fufikcfg/scheduler/internal/tasks/repository/pg"
 	"github.com/fufikcfg/scheduler/internal/transport/http/response"
 )
 

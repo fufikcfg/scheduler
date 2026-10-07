@@ -1,4 +1,4 @@
-package sqlite
+package pg
 
 import (
 	"context"
@@ -35,23 +35,22 @@ func (r *TasksRepository) UpdateTask(ctx context.Context, taskID int64, fields m
 		if _, ok := allowedUpdateFields[key]; !ok {
 			return fmt.Errorf("%w: unknown field %q", apperr.ErrInvalidArgument, key)
 		}
-		setClauses = append(setClauses, key+" = ?")
+		setClauses = append(setClauses, fmt.Sprintf("%s = $%d", key, len(args)+1))
 		args = append(args, value)
 	}
 
-	query := "UPDATE tasks SET " + strings.Join(setClauses, ", ") + " WHERE id = ?"
+	query := "UPDATE tasks SET " + strings.Join(setClauses, ", ") + fmt.Sprintf(" WHERE id = $%d", len(args)+1)
 	args = append(args, taskID)
 
-	result, err := r.sqlite.ExecContext(ctx, query, args...)
+	opCtx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
+	defer cancel()
+
+	result, err := r.pool.Exec(opCtx, query, args...)
 	if err != nil {
 		return err
 	}
 
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
+	if result.RowsAffected() == 0 {
 		return apperr.ErrNotFound
 	}
 

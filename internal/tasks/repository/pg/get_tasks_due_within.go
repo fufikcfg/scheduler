@@ -1,4 +1,4 @@
-package sqlite
+package pg
 
 import (
 	"context"
@@ -15,18 +15,21 @@ func (r *TasksRepository) GetTasksDueWithin(ctx context.Context, seconds int) ([
 	query := `
 		SELECT` + taskColumns + `
 		FROM tasks
-		WHERE enabled = 1
+		WHERE enabled = TRUE
 		  AND locked_by IS NULL
 		  AND locked_at IS NULL
-		  AND status_id IN (?, ?, ?)
+		  AND status_id IN ($1, $2, $3)
 		  AND next_run_at IS NOT NULL
-		  AND next_run_at <= ?
-		  AND (interval_sec > 0 OR status_id = ?)
+		  AND next_run_at <= $4
+		  AND (interval_sec > 0 OR status_id = $5)
 		ORDER BY next_run_at ASC;
 	`
 
-	rows, err := r.sqlite.QueryContext(
-		ctx,
+	opCtx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
+	defer cancel()
+
+	rows, err := r.pool.Query(
+		opCtx,
 		query,
 		int64(statuses.StatusPending),
 		int64(statuses.StatusSuccess),
@@ -37,11 +40,7 @@ func (r *TasksRepository) GetTasksDueWithin(ctx context.Context, seconds int) ([
 	if err != nil {
 		return nil, fmt.Errorf("failed to query due tasks: %w", err)
 	}
-	defer func() {
-		if closeErr := rows.Close(); closeErr != nil {
-			logger.FromContext(ctx).Warn("failed to close sqlite rows")
-		}
-	}()
+	defer rows.Close()
 
 	tasks := make([]domain.Task, 0)
 	for rows.Next() {
@@ -53,6 +52,7 @@ func (r *TasksRepository) GetTasksDueWithin(ctx context.Context, seconds int) ([
 	}
 
 	if err := rows.Err(); err != nil {
+		logger.FromContext(ctx).Warn("failed to iterate pg rows")
 		return nil, fmt.Errorf("failed to iterate due tasks: %w", err)
 	}
 

@@ -1,4 +1,4 @@
-package sqlite
+package pg
 
 import (
 	"fmt"
@@ -29,11 +29,10 @@ type scanner interface {
 
 func scanTask(s scanner) (domain.Task, error) {
 	var task domain.Task
-	var enabled int64
 	if err := s.Scan(
 		&task.ID,
 		&task.Name,
-		&enabled,
+		&task.Enabled,
 		&task.Type,
 		&task.Config,
 		&task.StatusID,
@@ -48,6 +47,5 @@ func scanTask(s scanner) (domain.Task, error) {
 	); err != nil {
 		return domain.Task{}, fmt.Errorf("failed to scan task: %w", err)
 	}
-	task.Enabled = enabled != 0
 	return task, nil
 }

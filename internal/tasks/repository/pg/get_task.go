@@ -1,20 +1,24 @@
-package sqlite
+package pg
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 
 	"github.com/fufikcfg/scheduler/internal/apperr"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
+	"github.com/jackc/pgx/v5"
 )
 
 func (r *TasksRepository) GetTask(ctx context.Context, taskID int64) (domain.Task, error) {
-	query := `SELECT` + taskColumns + ` FROM tasks WHERE id = ?`
-	task, err := scanTask(r.sqlite.QueryRowContext(ctx, query, taskID))
+	query := `SELECT` + taskColumns + ` FROM tasks WHERE id = $1`
+
+	opCtx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
+	defer cancel()
+
+	task, err := scanTask(r.pool.QueryRow(opCtx, query, taskID))
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.Task{}, apperr.ErrNotFound
 		}
 		return domain.Task{}, fmt.Errorf("failed to get task: %w", err)

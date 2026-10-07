@@ -1,4 +1,4 @@
-package sqlite
+package pg
 
 import (
 	"context"
@@ -8,16 +8,15 @@ import (
 )
 
 func (r *TasksRepository) DeleteTask(ctx context.Context, taskID int64) error {
-	result, err := r.sqlite.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, taskID)
+	opCtx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
+	defer cancel()
+
+	result, err := r.pool.Exec(opCtx, `DELETE FROM tasks WHERE id = $1`, taskID)
 	if err != nil {
 		return fmt.Errorf("failed to delete task: %w", err)
 	}
 
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
+	if result.RowsAffected() == 0 {
 		return apperr.ErrNotFound
 	}
 

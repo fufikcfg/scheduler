@@ -9,7 +9,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/loops"
 	"github.com/fufikcfg/scheduler/internal/minheap"
 	"github.com/fufikcfg/scheduler/internal/obshandlers"
-	"github.com/fufikcfg/scheduler/internal/repository/sqlite"
+	"github.com/fufikcfg/scheduler/internal/repository/pg/pool"
 	"github.com/fufikcfg/scheduler/internal/tasks"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 	"github.com/fufikcfg/scheduler/internal/tasks/handler"
@@ -23,9 +23,9 @@ func NewApp(ctx context.Context) (*App, error) {
 		return nil, fmt.Errorf("failed to initialize logger: %w", err)
 	}
 
-	lite, err := sqlite.NewConnectionSQLite(sqlite.NewConfigMust())
+	db, err := pool.NewConnectionPool(ctx, pool.NewConfigMust())
 	if err != nil {
-		return nil, fmt.Errorf("failed to initialize sqlite connection: %w", err)
+		return nil, fmt.Errorf("failed to initialize postgres connection pool: %w", err)
 	}
 
 	appConfig := NewConfigMust()
@@ -33,8 +33,9 @@ func NewApp(ctx context.Context) (*App, error) {
 	jobs := make(chan *domain.Task, appConfig.JobBuffer)
 
 	registry := handler.NewHandlerRegistry()
-	tasksModule, err := tasks.NewHTTPModule(lite, heap, registry)
+	tasksModule, err := tasks.NewHTTPModule(db, heap, registry)
 	if err != nil {
+		db.Close()
 		return nil, fmt.Errorf("failed to initialize tasks module: %w", err)
 	}
 
@@ -65,5 +66,6 @@ func NewApp(ctx context.Context) (*App, error) {
 		logger: appLogger,
 		server: httpServer,
 		worker: w,
+		pool:   db,
 	}, nil
 }

@@ -1,4 +1,4 @@
-package sqlite
+package pg
 
 import (
 	"context"
@@ -14,15 +14,18 @@ func (r *TasksRepository) UnlockStaleTasks(ctx context.Context, olderThanUnix in
 		UPDATE tasks
 		SET locked_by = NULL,
 		    locked_at = NULL,
-		    status_id = ?,
-		    updated_at = ?
+		    status_id = $1,
+		    updated_at = $2
 		WHERE locked_at IS NOT NULL
-		  AND locked_at <= ?
-		  AND status_id = ?
+		  AND locked_at <= $3
+		  AND status_id = $4
 	`
 
-	result, err := r.sqlite.ExecContext(
-		ctx,
+	opCtx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
+	defer cancel()
+
+	result, err := r.pool.Exec(
+		opCtx,
 		query,
 		int64(statuses.StatusPending),
 		now,
@@ -33,10 +36,5 @@ func (r *TasksRepository) UnlockStaleTasks(ctx context.Context, olderThanUnix in
 		return 0, fmt.Errorf("failed to unlock stale tasks: %w", err)
 	}
 
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-
-	return affected, nil
+	return result.RowsAffected(), nil
 }

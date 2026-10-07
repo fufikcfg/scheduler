@@ -5,7 +5,7 @@ import (
 
 	"github.com/fufikcfg/scheduler/internal/minheap"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
-	repository "github.com/fufikcfg/scheduler/internal/tasks/repository/sqlite"
+	repository "github.com/fufikcfg/scheduler/internal/tasks/repository/pg"
 )
 
 type ConfigValidator interface {
