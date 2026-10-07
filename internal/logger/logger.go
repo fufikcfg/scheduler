@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/fufikcfg/scheduler/internal/bootstrap"
 	"github.com/fufikcfg/scheduler/internal/ctxkey"
+	"github.com/fufikcfg/scheduler/internal/pathutil"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
@@ -23,13 +25,19 @@ func NewLogger(config Config) (*Logger, error) {
 		return nil, fmt.Errorf("failed to unmarshal level: %w", err)
 	}
 
-	if err := os.MkdirAll(config.Path, 0755); err != nil {
+	baseDir, err := bootstrap.ResolveWorkDir()
+	if err != nil {
+		return nil, fmt.Errorf("resolve work dir: %w", err)
+	}
+	logDir := pathutil.Resolve(config.Path, baseDir)
+
+	if err := os.MkdirAll(logDir, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create directory: %w", err)
 	}
 
 	timestamp := time.Now().UTC().Format("02.01.2006")
 	logFilePath := filepath.Join(
-		config.Path,
+		logDir,
 		fmt.Sprintf("%s.log", timestamp),
 	)
 

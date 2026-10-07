@@ -11,7 +11,6 @@ if [ -f "$PROJECT_ROOT/.env" ]; then
     set +a
 fi
 
-export LOGGER_PATH="${PROJECT_ROOT}/out/runtime"
 cd "$PROJECT_ROOT"
 go mod tidy
 

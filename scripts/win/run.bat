@@ -10,7 +10,6 @@ if exist "%PROJECT_ROOT%\.env" (
     )
 )
 
-set "LOGGER_PATH=%PROJECT_ROOT%\out\runtime"
 cd /d "%PROJECT_ROOT%"
 
 go mod tidy

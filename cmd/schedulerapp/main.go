@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/fufikcfg/scheduler/internal/app"
+	"github.com/fufikcfg/scheduler/internal/apppackaging"
 )
 
 func main() {
-	if err := app.Main(); err != nil {
+	if err := appackaging.Main(); err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		os.Exit(1)
 	}

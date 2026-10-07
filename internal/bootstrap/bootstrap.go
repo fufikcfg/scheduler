@@ -16,14 +16,15 @@ func LoadEnv() error {
 }
 
 func ResolveWorkDir() (string, error) {
-	workDir, err := os.Getwd()
-	if err != nil {
-		return "", err
+	if cwd, err := os.Getwd(); err == nil {
+		if _, err := os.Stat(filepath.Join(cwd, ".env")); err == nil {
+			return cwd, nil
+		}
 	}
 
 	exe, err := os.Executable()
 	if err != nil {
-		return workDir, nil
+		return os.Getwd()
 	}
 
 	exeDir := filepath.Dir(exe)
@@ -36,5 +37,8 @@ func ResolveWorkDir() (string, error) {
 		return parentDir, nil
 	}
 
+	if cwd, err := os.Getwd(); err == nil {
+		return cwd, nil
+	}
 	return exeDir, nil
 }
