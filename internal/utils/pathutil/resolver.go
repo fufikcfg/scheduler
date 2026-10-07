@@ -6,20 +6,6 @@ import (
 	"strings"
 )
 
-// Resolve converts a Linux/Windows-style path to the current OS and, when needed,
-// resolves it against baseDir (directory of the app / .env).
-//
-// Examples on Windows:
-//
-//	/out/runtime      -> {baseDir}\out\runtime
-//	out/runtime       -> {baseDir}\out\runtime
-//	C:\logs\app       -> C:\logs\app
-//
-// Examples on Unix:
-//
-//	out\runtime       -> {baseDir}/out/runtime
-//	C:\logs\app       -> {baseDir}/logs/app
-//	/var/log/app      -> /var/log/app
 func Resolve(path, baseDir string) string {
 	path = strings.TrimSpace(path)
 	if path == "" {

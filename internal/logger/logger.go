@@ -9,7 +9,7 @@ import (
 
 	"github.com/fufikcfg/scheduler/internal/bootstrap"
 	"github.com/fufikcfg/scheduler/internal/ctxkey"
-	"github.com/fufikcfg/scheduler/internal/pathutil"
+	"github.com/fufikcfg/scheduler/internal/utils/pathutil"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
