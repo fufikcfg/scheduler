@@ -8,10 +8,19 @@ set "SCRIPTS_DIR=%~dp0"
 set "OUT_DIR=%PROJECT_ROOT%\bin"
 set "OUT_BIN=%OUT_DIR%\scheduler.exe"
 set "ENV_SRC=%PROJECT_ROOT%\.env"
+set "XML_SRC=%PROJECT_ROOT%\settings.xml"
 
-if not exist "%ENV_SRC%" (
-    echo .env not found in %PROJECT_ROOT%. Run: Makefile.bat env
+if not exist "%ENV_SRC%" if not exist "%XML_SRC%" (
+    echo No settings found. Run: Makefile.bat xml and/or Makefile.bat env
     exit /b 1
+)
+if not exist "%ENV_SRC%" (
+    echo .env not found — copying example for APP_BIN detection
+    copy /Y "%PROJECT_ROOT%\settings\.env.example" "%ENV_SRC%" >nul
+)
+if not exist "%XML_SRC%" (
+    echo settings.xml not found — copying example
+    copy /Y "%PROJECT_ROOT%\settings\settings.xml.example" "%XML_SRC%" >nul
 )
 
 set "APP_BIN="
@@ -38,6 +47,8 @@ if errorlevel 1 exit /b 1
 
 copy /Y "%ENV_SRC%" "%OUT_DIR%\.env" >nul
 if errorlevel 1 exit /b 1
+copy /Y "%XML_SRC%" "%OUT_DIR%\settings.xml" >nul
+if errorlevel 1 exit /b 1
 
 if /I "!APP_BIN!"=="service" (
     mkdir "%OUT_DIR%\scripts"
@@ -54,4 +65,5 @@ if /I "!APP_BIN!"=="service" (
 
 echo Built %OUT_BIN% ^(mode: !APP_BIN!^)
 echo Copied %OUT_DIR%\.env
+echo Copied %OUT_DIR%\settings.xml
 exit /b 0

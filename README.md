@@ -15,8 +15,10 @@
 Linux:
 
 ```bash
+make xml
 make env
-make key-generate
+make key-generate-xml
+make key-generate-env
 make migrate
 make run
 ```
@@ -24,13 +26,39 @@ make run
 Windows (из корня репозитория):
 
 ```bat
+Makefile.bat xml
 Makefile.bat env
-Makefile.bat key-generate
+Makefile.bat key-generate-xml
+Makefile.bat key-generate-env
 Makefile.bat migrate
 Makefile.bat run
 ```
 
-`env` копирует `settings/.env.example` в `.env`. `key-generate` записывает `APP_KEY`. Сервер слушает `APP_SERVER_URL`, по умолчанию `:8080`.
+- `xml` — `settings/settings.xml.example` → `settings.xml`
+- `env` — `settings/.env.example` → `.env`
+- `key-generate-xml` — пишет ключ в `<APP_KEY>` в `settings.xml`
+- `key-generate-env` — пишет `APP_KEY` в `.env`
+
+Имена ключей в XML и `.env` совпадают. Конфиг рядом с пакетом через `NewConfig()`:
+
+```go
+Host string `xml:"DB_HOST" env:"DB_HOST" env-default:"127.0.0.1"`
+```
+
+```xml
+<db>
+  <DB_HOST>localhost</DB_HOST>
+  <DB_PORT>5432</DB_PORT>
+  ...
+</db>
+```
+
+```env
+DB_HOST=localhost
+DB_PORT=5432
+```
+
+Приоритет: **`settings.xml` > `.env`**. Секции: `db`, `app`, `service`, `logs`.
 
 Перед `migrate` должна существовать БД из `DB_NAME` (по умолчанию `scheduler`).
 
@@ -113,22 +141,29 @@ bin\scripts\service_uninstall.bat
 | `LOGGER_LEVEL` | Уровень логов (`DEBUG`/`INFO`/`WARN`/`ERROR`) |
 | `LOGGER_PATH` | Каталог логов (default `logs`) |
 | `LOGGER_MAX_SIZE_MB` | Макс. размер файла лога в МБ (default `10`), затем ротация |
+| `LOGGER_FORMAT` | `inline` (default, стандарт) или `console` (удобно для `Makefile.bat run` + Ctrl+C) |
 
-Логи: `YYYY-MM-DD__HH-MM-SS_<app>_.api.log` (HTTP) и `..._.runtime.log` (остальное).  
-Строка: `[yyyy/MM/dd hh:mm:ss][Level]: message = … | key = value`. Уровни: Debug, Info, Warning, Error, Critical.
+Логи: `YYYY-MM-DD__HH-MM-SS_<app>_.api.log` (HTTP) и `..._.runtime.log` (остальное).
+
+**Форматы логов:**
+- `inline` (по умолчанию) — стандартный однострочный: `[yyyy/MM/dd hh:mm:ss][Level]: message = … | key = value`
+- `console` — вывод zap без кастомного формата (удобен при `Makefile.bat run` и остановке Ctrl+C на Windows):  
+  `2026-10-07 11:38:29.200	DEBUG	loops/scheduler.go:130	executing task	{"task_id": 3}`
+
+Уровни: Debug, Info, Warning, Error, Critical.
 
 Скрипты лежат в `scripts/linux` и `scripts/win`.
 
 ## HTTP API
 
-Префикс: `/api/v1`. Все тела и JSON — **camelCase**. Каждый ответ:
+Префикс: `/api/v1`:
 
 ```json
 { "status": "success", "data": { ... } }
 { "status": "error", "data": { "message": "...", "code": 400, "description": "...", "fields": [] } }
 ```
 
-Auth на все `/api/*`: заголовок `X-API-Key` = `APP_KEY`, IP клиента ∈ `APP_ALLOW_IP`.
+Auth на `/api/*`: заголовок `X-API-Key` = `APP_KEY`, со списком IP в `APP_ALLOW_IP`.
 
 | Метод | Путь | Описание |
 |---|---|---|

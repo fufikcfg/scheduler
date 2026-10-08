@@ -7,15 +7,9 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
-
-	"github.com/fufikcfg/scheduler/internal/bootstrap"
 )
 
 func Run(ctx context.Context) error {
-	if err := bootstrap.LoadEnv(); err != nil {
-		return err
-	}
-
 	application, err := NewApp(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to initialize scheduler app: %w", err)
@@ -38,7 +32,6 @@ func RunInteractive() error {
 		for sig := range sigCh {
 			if first {
 				first = false
-				// Пишем в stderr напрямую — zap Lock(stdout) может быть занят консолью.
 				fmt.Fprintf(os.Stderr, "\nreceived %v, shutting down (Ctrl+C again to force exit)\n", sig)
 				cancel()
 				continue
@@ -51,5 +44,4 @@ func RunInteractive() error {
 	return Run(ctx)
 }
 
-// closeTimeout — верхняя граница ожидания graceful stop (scheduler/sync/workers).
 const closeTimeout = 35 * time.Second

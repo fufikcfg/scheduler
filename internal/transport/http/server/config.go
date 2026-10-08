@@ -2,26 +2,29 @@ package server
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
-	"github.com/kelseyhightower/envconfig"
+	"github.com/fufikcfg/scheduler/internal/settings"
 )
 
 type Config struct {
-	Addr            string        `envconfig:"URL" required:"true"`
-	ShutdownTimeout time.Duration `envconfig:"HTTP_TIMEOUT" required:"true"`
+	Addr            string `xml:"APP_SERVER_URL" env:"APP_SERVER_URL"`
+	Port            string `xml:"APP_SERVER_PORT" env:"APP_SERVER_PORT"`
+	ShutdownTimeout string `xml:"APP_SERVER_HTTP_TIMEOUT" env:"APP_SERVER_HTTP_TIMEOUT"`
 }
 
-// APIConfig. MaxLimit 0 = без верхней границы для ?limit=
 type APIConfig struct {
-	MaxLimit int `envconfig:"MAX_LIMIT"`
+	MaxLimit int
 }
 
 func NewConfig() (Config, error) {
 	var config Config
-
-	if err := envconfig.Process("APP_SERVER", &config); err != nil {
-		return Config{}, fmt.Errorf("could not process app env: %w", err)
+	if err := settings.Read(&config, "service"); err != nil {
+		return Config{}, fmt.Errorf("server config: %w", err)
+	}
+	if err := config.validate(); err != nil {
+		return Config{}, err
 	}
 	return config, nil
 }
@@ -29,28 +32,42 @@ func NewConfig() (Config, error) {
 func NewConfigMust() Config {
 	config, err := NewConfig()
 	if err != nil {
-		err := fmt.Errorf("could not create config: %w", err)
-		panic(err)
+		panic(fmt.Errorf("failed to initialize server config: %w", err))
 	}
-
 	return config
 }
 
-func NewAPIConfig() (APIConfig, error) {
-	var config APIConfig
-	if err := envconfig.Process("APP_API", &config); err != nil {
-		return APIConfig{}, fmt.Errorf("could not process app api env: %w", err)
+func NewAPIConfig(maxLimit int) APIConfig {
+	if maxLimit < 0 {
+		maxLimit = 0
 	}
-	if config.MaxLimit < 0 {
-		config.MaxLimit = 0
-	}
-	return config, nil
+	return APIConfig{MaxLimit: maxLimit}
 }
 
-func NewAPIConfigMust() APIConfig {
-	config, err := NewAPIConfig()
-	if err != nil {
-		panic(fmt.Errorf("could not create api config: %w", err))
+func (c Config) ListenAddr() string {
+	if u := strings.TrimSpace(c.Addr); u != "" {
+		return u
 	}
-	return config
+	if p := strings.TrimSpace(c.Port); p != "" {
+		return ":" + p
+	}
+	return ""
+}
+
+func (c Config) ShutdownTimeoutDuration() (time.Duration, error) {
+	raw := strings.TrimSpace(c.ShutdownTimeout)
+	if raw == "" {
+		return 0, fmt.Errorf("APP_SERVER_HTTP_TIMEOUT is required")
+	}
+	return time.ParseDuration(raw)
+}
+
+func (c Config) validate() error {
+	if c.ListenAddr() == "" {
+		return fmt.Errorf("APP_SERVER_URL or APP_SERVER_PORT is required")
+	}
+	if _, err := c.ShutdownTimeoutDuration(); err != nil {
+		return err
+	}
+	return nil
 }

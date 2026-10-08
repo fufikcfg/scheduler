@@ -1,23 +1,13 @@
 package bootstrap
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
-
-	"github.com/fufikcfg/scheduler/internal/dotenv"
 )
-
-func LoadEnv() error {
-	if _, err := dotenv.LoadFromCandidates(dotenv.Candidates()...); err != nil {
-		return fmt.Errorf("load env: %w", err)
-	}
-	return nil
-}
 
 func ResolveWorkDir() (string, error) {
 	if cwd, err := os.Getwd(); err == nil {
-		if _, err := os.Stat(filepath.Join(cwd, ".env")); err == nil {
+		if hasSettings(cwd) {
 			return cwd, nil
 		}
 	}
@@ -28,12 +18,12 @@ func ResolveWorkDir() (string, error) {
 	}
 
 	exeDir := filepath.Dir(exe)
-	if _, err := os.Stat(filepath.Join(exeDir, ".env")); err == nil {
+	if hasSettings(exeDir) {
 		return exeDir, nil
 	}
 
 	parentDir := filepath.Clean(filepath.Join(exeDir, ".."))
-	if _, err := os.Stat(filepath.Join(parentDir, ".env")); err == nil {
+	if hasSettings(parentDir) {
 		return parentDir, nil
 	}
 
@@ -41,4 +31,13 @@ func ResolveWorkDir() (string, error) {
 		return cwd, nil
 	}
 	return exeDir, nil
+}
+
+func hasSettings(dir string) bool {
+	for _, name := range []string{".env", "settings.xml", filepath.Join("settings", "settings.xml")} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			return true
+		}
+	}
+	return false
 }

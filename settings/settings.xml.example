@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<settings>
+  <main>
+    <db>
+      <DB_HOST>localhost</DB_HOST>
+      <DB_PORT>5432</DB_PORT>
+      <DB_NAME>scheduler</DB_NAME>
+      <DB_USER>postgres</DB_USER>
+      <DB_PASSWORD>postgres</DB_PASSWORD>
+      <DB_TIMEOUT>30s</DB_TIMEOUT>
+    </db>
+
+    <app>
+      <APP_KEY></APP_KEY>
+      <APP_ALLOW_IP>127.0.0.1</APP_ALLOW_IP>
+      <APP_NAME>scheduler</APP_NAME>
+      <APP_BIN>binary</APP_BIN>
+      <APP_SYNC_LOOP>5m</APP_SYNC_LOOP>
+      <APP_LOCK_TIMEOUT>5m</APP_LOCK_TIMEOUT>
+      <APP_WORKER_LIMIT>5</APP_WORKER_LIMIT>
+      <APP_JOB_BUFFER>5</APP_JOB_BUFFER>
+      <APP_TIMEZONE>Europe/Moscow</APP_TIMEZONE>
+      <APP_API_MAX_LIMIT></APP_API_MAX_LIMIT>
+    </app>
+  </main>
+
+  <service>
+    <APP_SERVER_URL>:8080</APP_SERVER_URL>
+    <APP_SERVER_HTTP_TIMEOUT>30s</APP_SERVER_HTTP_TIMEOUT>
+
+    <logs>
+      <LOGGER_LEVEL>DEBUG</LOGGER_LEVEL>
+      <LOGGER_PATH>logs</LOGGER_PATH>
+      <LOGGER_FORMAT>inline</LOGGER_FORMAT>
+      <LOGGER_MAX_SIZE_MB>10</LOGGER_MAX_SIZE_MB>
+    </logs>
+  </service>
+</settings>

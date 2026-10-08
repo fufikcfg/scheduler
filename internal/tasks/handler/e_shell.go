@@ -94,7 +94,6 @@ func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[
 	if cfg.WorkDir != "" {
 		cmd.Dir = cfg.WorkDir
 	}
-	detachCmdFromConsole(cmd)
 
 	start := time.Now()
 	output, err := cmd.CombinedOutput()

@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-// Load reads KEY=VALUE pairs from path and sets them in the process environment
-// only when the key is not already set.
 func Load(path string) error {
 	file, err := os.Open(path)
 	if err != nil {
@@ -46,7 +44,6 @@ func Load(path string) error {
 	return nil
 }
 
-// LoadFromCandidates tries each path and loads the first existing .env file.
 func LoadFromCandidates(paths ...string) (string, error) {
 	for _, path := range paths {
 		if path == "" {
@@ -64,7 +61,6 @@ func LoadFromCandidates(paths ...string) (string, error) {
 	return "", nil
 }
 
-// Candidates returns common .env locations relative to cwd and executable.
 func Candidates() []string {
 	paths := []string{".env"}
 

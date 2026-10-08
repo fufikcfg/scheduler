@@ -30,8 +30,9 @@ profile.cov
 go.work
 go.work.sum
 
-# env file
+# local settings
 .env
+/settings.xml
 
 # Editor/IDE
 .idea/

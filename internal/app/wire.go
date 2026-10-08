@@ -19,10 +19,15 @@ import (
 )
 
 func NewApp(ctx context.Context) (*App, error) {
-	appConfig := NewConfigMust()
+	appConfig, err := NewConfig()
+	if err != nil {
+		return nil, err
+	}
 
-	logCfg := logger.NewConfigMust()
-	logCfg.AppName = appConfig.Name
+	logCfg, err := logger.NewConfig()
+	if err != nil {
+		return nil, err
+	}
 	logBundle, err := logger.NewBundle(logCfg)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize logger: %w", err)
@@ -30,13 +35,38 @@ func NewApp(ctx context.Context) (*App, error) {
 	runtimeLog := logBundle.Runtime
 	apiLog := logBundle.API
 
-	db, err := pool.NewConnectionPool(ctx, pool.NewConfigMust())
+	poolCfg, err := pool.NewConfig()
+	if err != nil {
+		logBundle.Close()
+		return nil, err
+	}
+	db, err := pool.NewConnectionPool(ctx, poolCfg)
 	if err != nil {
 		logBundle.Close()
 		return nil, fmt.Errorf("failed to initialize postgres connection pool: %w", err)
 	}
 
-	apiConfig := server.NewAPIConfigMust()
+	syncLoop, err := appConfig.SyncLoopDuration()
+	if err != nil {
+		db.Close()
+		logBundle.Close()
+		return nil, err
+	}
+	lockTimeout, err := appConfig.LockTimeoutDuration()
+	if err != nil {
+		db.Close()
+		logBundle.Close()
+		return nil, err
+	}
+
+	serverCfg, err := server.NewConfig()
+	if err != nil {
+		db.Close()
+		logBundle.Close()
+		return nil, err
+	}
+	apiConfig := server.NewAPIConfig(appConfig.APIMaxLimitValue())
+
 	heap := minheap.NewTaskHeap()
 	jobs := make(chan *domain.Task, appConfig.JobBuffer)
 
@@ -58,7 +88,7 @@ func NewApp(ctx context.Context) (*App, error) {
 	registry.Register("http", handler.NewHTTPHandler(runtimeLog, obs))
 
 	httpServer := server.NewServer(
-		server.NewConfigMust(),
+		serverCfg,
 		apiConfig,
 		apiLog,
 		middleware.AuthConfig{
@@ -70,12 +100,12 @@ func NewApp(ctx context.Context) (*App, error) {
 		tasksModule.Routes,
 	)
 
-	syncLoop := loops.NewSyncLoop(ctx, appConfig.SyncLoop, appConfig.LockTimeout, tasksModule.Service, heap, runtimeLog)
+	sync := loops.NewSyncLoop(ctx, syncLoop, lockTimeout, tasksModule.Service, heap, runtimeLog)
 	schedulerLoop := loops.NewSchedulerLoop(heap, runtimeLog, jobs, tasksModule.Service)
 	w := workers.NewWorker(runtimeLog, jobs, registry, obs, appConfig.WorkerLimit)
 
 	go obs.Listen()
-	go syncLoop.Start()
+	go sync.Start()
 	go schedulerLoop.Start(ctx)
 	w.Start(ctx)
 
@@ -84,7 +114,7 @@ func NewApp(ctx context.Context) (*App, error) {
 		logger:    runtimeLog,
 		server:    httpServer,
 		worker:    w,
-		syncLoop:  syncLoop,
+		syncLoop:  sync,
 		scheduler: schedulerLoop,
 		observer:  obs,
 		pool:      db,

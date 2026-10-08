@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/transport/http/middleware"
@@ -12,12 +13,13 @@ import (
 )
 
 type Server struct {
-	config      Config
-	apiConfig   APIConfig
-	logger      *logger.Logger
-	router      *Router
-	server      *http.Server
-	middlewares []middleware.Middleware
+	config          Config
+	apiConfig       APIConfig
+	logger          *logger.Logger
+	router          *Router
+	server          *http.Server
+	shutdownTimeout time.Duration
+	middlewares     []middleware.Middleware
 }
 
 func NewServer(
@@ -27,13 +29,16 @@ func NewServer(
 	auth middleware.AuthConfig,
 ) *Server {
 	router := NewRouter("api", middleware.GetMiddlewares(logger, auth))
+	timeout, _ := config.ShutdownTimeoutDuration()
+	addr := config.ListenAddr()
 	return &Server{
-		config:    config,
-		apiConfig: apiConfig,
-		logger:    logger,
-		router:    router,
+		config:          config,
+		apiConfig:       apiConfig,
+		logger:          logger,
+		router:          router,
+		shutdownTimeout: timeout,
 		server: &http.Server{
-			Addr:    config.Addr,
+			Addr:    addr,
 			Handler: router,
 		},
 	}
@@ -52,7 +57,7 @@ func (s *Server) Run(ctx context.Context) error {
 		<-ctx.Done()
 		s.logger.Info("shutting down server")
 
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), s.config.ShutdownTimeout)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), s.shutdownTimeout)
 		defer cancel()
 
 		if err := s.server.Shutdown(shutdownCtx); err != nil {
@@ -61,7 +66,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}()
 
 	s.logger.Info("starting server",
-		zap.String("addr", s.config.Addr),
+		zap.String("addr", s.server.Addr),
 		zap.Int("routes", len(s.router.Routes())),
 	)
 	if err := s.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

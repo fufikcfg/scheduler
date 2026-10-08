@@ -5,15 +5,22 @@ set -e
 PROJECT_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 VERSION="${1:-}"
 ENV_SRC="$PROJECT_ROOT/.env"
+XML_SRC="$PROJECT_ROOT/settings.xml"
 
 if [ -z "$VERSION" ]; then
     echo "Usage: build_dist.sh <version>"
     exit 1
 fi
 
-if [ ! -f "$ENV_SRC" ]; then
-    echo ".env not found in $PROJECT_ROOT. Run: make env"
+if [ ! -f "$ENV_SRC" ] && [ ! -f "$XML_SRC" ]; then
+    echo "No settings found. Run: make xml and/or make env"
     exit 1
+fi
+if [ ! -f "$ENV_SRC" ]; then
+    cp "$PROJECT_ROOT/settings/.env.example" "$ENV_SRC"
+fi
+if [ ! -f "$XML_SRC" ]; then
+    cp "$PROJECT_ROOT/settings/settings.xml.example" "$XML_SRC"
 fi
 
 # shellcheck disable=SC1090
@@ -39,6 +46,8 @@ else
 fi
 
 cp "$ENV_SRC" "$OUT_DIR/.env"
+cp "$XML_SRC" "$OUT_DIR/settings.xml"
 
 echo "Built $OUT_BIN (mode: $APP_BIN)"
 echo "Copied $OUT_DIR/.env"
+echo "Copied $OUT_DIR/settings.xml"

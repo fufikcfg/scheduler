@@ -52,7 +52,7 @@ func NewConnectionPool(
 
 	return &ConnectionPool{
 		Pool:      pool,
-		opTimeout: config.Timeout,
+		opTimeout: config.OpTimeout(),
 	}, nil
 }
 

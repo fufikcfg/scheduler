@@ -4,10 +4,18 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 
 if "%~1"=="" goto usage
+
+if /I "%~1"=="xml" goto xml
 if /I "%~1"=="env" goto env
-if not exist ".env" (
-    if /I not "%~1"=="build" if /I not "%~1"=="build-dist" (
-        echo .env not found. Run: Makefile.bat env
+if /I "%~1"=="bat" goto env
+if /I "%~1"=="key-generate-xml" goto key_generate_xml
+if /I "%~1"=="key-generate-env" goto key_generate_env
+if /I "%~1"=="key-generate-bat" goto key_generate_env
+if /I "%~1"=="key-generate" goto key_generate_env
+
+if not exist ".env" if not exist "settings.xml" (
+    if /I not "%~1"=="build" if /I not "%~1"=="build-dist" if /I not "%~1"=="xml" if /I not "%~1"=="env" if /I not "%~1"=="bat" (
+        echo No settings found. Run: Makefile.bat xml  and/or  Makefile.bat env
         exit /b 1
     )
 )
@@ -19,7 +27,6 @@ if exist ".env" (
 )
 
 if /I "%~1"=="run" goto run
-if /I "%~1"=="key-generate" goto key_generate
 if /I "%~1"=="migrate" goto migrate
 if /I "%~1"=="build" goto build
 if /I "%~1"=="build-dist" goto build_dist
@@ -31,16 +38,24 @@ if /I "%~1"=="service-stop" goto service_stop
 echo Unknown command: %~1
 goto usage
 
+:xml
+call "%~dp0scripts\win\xml.bat"
+exit /b %ERRORLEVEL%
+
 :env
 call "%~dp0scripts\win\env.bat"
 exit /b %ERRORLEVEL%
 
-:run
-call "%~dp0scripts\win\run.bat"
+:key_generate_xml
+call "%~dp0scripts\win\key_generate_xml.bat"
 exit /b %ERRORLEVEL%
 
-:key_generate
-call "%~dp0scripts\win\key_generate.bat"
+:key_generate_env
+call "%~dp0scripts\win\key_generate_env.bat"
+exit /b %ERRORLEVEL%
+
+:run
+call "%~dp0scripts\win\run.bat"
 exit /b %ERRORLEVEL%
 
 :migrate
@@ -90,5 +105,5 @@ call "%~dp0bin\scripts\service_stop.bat"
 exit /b %ERRORLEVEL%
 
 :usage
-echo Usage: Makefile.bat ^<env^|key-generate^|migrate^|run^|build^|build-dist^|service-install^|service-uninstall^|service-start^|service-stop^>
+echo Usage: Makefile.bat ^<xml^|env^|key-generate-xml^|key-generate-env^|migrate^|run^|build^|build-dist^|service-install^|service-uninstall^|service-start^|service-stop^>
 exit /b 1
