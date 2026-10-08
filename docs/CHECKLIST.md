@@ -14,7 +14,7 @@
 | 3 | Lock identity | Claim: `scheduler`; после start: `worker-{id}`; обрезка `APP_KEY` убрана. |
 | 4 | Graceful stop | wait scheduler/sync → workers (queue) → drain observer → pool. |
 | 5 | REST API | Envelope `status`/`data`, camelCase, пагинация `limit`/`offset`/`meta`, `fields=`. |
-| 6 | Auth API | `X-API-Key` + `APP_ALLOW_IP` (пустые → 401 / deny-all 403). |
+| 6 | Auth API | `X-PRIVATE-TOKEN` + `APP_ALLOW_IP` (пустые → 401 / deny-all 403). |
 | 7 | Хранение логов | api/runtime файлы, ротация по дню и `LOGGER_MAX_SIZE_MB`, формат `[date][Level]: message = … \| key = val`. |
 
 ---

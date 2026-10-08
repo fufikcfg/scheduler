@@ -10,7 +10,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/transport/http/response"
 )
 
-const APIKeyHeader = "X-API-Key"
+const PrivateTokenHeader = "X-PRIVATE-TOKEN"
 
 func Auth(apiKey string, allowIPs []string, log *logger.Logger) Middleware {
 	allowed := make(map[string]struct{}, len(allowIPs))
@@ -27,13 +27,13 @@ func Auth(apiKey string, allowIPs []string, log *logger.Logger) Middleware {
 			resp := response.NewResponse(log, w)
 
 			if strings.TrimSpace(apiKey) == "" {
-				resp.Error(apperr.ErrUnauthorized, "api key is not configured")
+				resp.Error(apperr.ErrUnauthorized, "private token is not configured")
 				return
 			}
 
-			got := strings.TrimSpace(r.Header.Get(APIKeyHeader))
+			got := strings.TrimSpace(r.Header.Get(PrivateTokenHeader))
 			if got == "" || got != apiKey {
-				resp.Error(apperr.ErrUnauthorized, "invalid api key")
+				resp.Error(apperr.ErrUnauthorized, "invalid private token")
 				return
 			}
 

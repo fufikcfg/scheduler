@@ -77,8 +77,6 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID in
 	data := make(map[string]any)
 	data["worker_id"] = workerID
 
-	// Before/After без cancel — успеть зафиксировать статус при shutdown.
-	// Execute с ctx — Ctrl+C убивает shell/http через CommandContext.
 	finalizeCtx := context.WithoutCancel(ctx)
 
 	w.logger.Debug("executing before hook", zap.Int64("task_id", task.ID))

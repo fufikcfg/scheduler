@@ -10,7 +10,7 @@
 
 ## Запуск
 
-Скопировать env, сгенерировать ключ, поднять схему и запустить приложение.
+Скопировать env.example или settings.xml, сгенерировать ключ, поднять схему и запустить приложение.
 
 Linux:
 
@@ -23,7 +23,7 @@ make migrate
 make run
 ```
 
-Windows (из корня репозитория):
+Windows:
 
 ```bat
 Makefile.bat xml
@@ -39,12 +39,6 @@ Makefile.bat run
 - `key-generate-xml` — пишет ключ в `<APP_KEY>` в `settings.xml`
 - `key-generate-env` — пишет `APP_KEY` в `.env`
 
-Имена ключей в XML и `.env` совпадают. Конфиг рядом с пакетом через `NewConfig()`:
-
-```go
-Host string `xml:"DB_HOST" env:"DB_HOST" env-default:"127.0.0.1"`
-```
-
 ```xml
 <db>
   <DB_HOST>localhost</DB_HOST>
@@ -58,7 +52,7 @@ DB_HOST=localhost
 DB_PORT=5432
 ```
 
-Приоритет: **`settings.xml` > `.env`**. Секции: `db`, `app`, `service`, `logs`.
+`settings.xml`, `.env`. Секции: `db`, `app`, `service`, `logs`.
 
 Перед `migrate` должна существовать БД из `DB_NAME` (по умолчанию `scheduler`).
 
@@ -120,7 +114,7 @@ bin\scripts\service_uninstall.bat
 
 | Переменная | Зачем |
 |---|---|
-| `APP_KEY` | API-ключ (`X-API-Key`). Пустой → все запросы 401 |
+| `APP_KEY` | Токен API (`X-PRIVATE-TOKEN`). Пустой → все запросы 401 |
 | `APP_ALLOW_IP` | CSV IP allowlist. Пустой → deny-all (403) |
 | `APP_NAME` | Имя в файлах логов (default `scheduler`) |
 | `APP_BIN` | Режим сборки: `binary` или `service` |
@@ -163,7 +157,7 @@ bin\scripts\service_uninstall.bat
 { "status": "error", "data": { "message": "...", "code": 400, "description": "...", "fields": [] } }
 ```
 
-Auth на `/api/*`: заголовок `X-API-Key` = `APP_KEY`, со списком IP в `APP_ALLOW_IP`.
+Auth на `/api/*`: заголовок `X-PRIVATE-TOKEN` = `APP_KEY`, со списком IP в `APP_ALLOW_IP`.
 
 | Метод | Путь | Описание |
 |---|---|---|
