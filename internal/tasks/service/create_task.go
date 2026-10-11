@@ -10,9 +10,9 @@ import (
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
-func (s *TasksService) CreateTask(task domain.Task) (domain.Task, error) {
+func (s *TasksService) CreateTask(task domain.Task) (domain.Task, bool, error) {
 	if err := s.validateTask(task); err != nil {
-		return domain.Task{}, err
+		return domain.Task{}, false, err
 	}
 
 	now := time.Now().Unix()
@@ -25,15 +25,15 @@ func (s *TasksService) CreateTask(task domain.Task) (domain.Task, error) {
 		task.StatusID = int64(statuses.StatusDisabled)
 	}
 
-	created, err := s.tasksRepository.CreateTask(task)
+	created, inserted, err := s.tasksRepository.CreateTask(task)
 	if err != nil {
-		return domain.Task{}, fmt.Errorf("failed create task: %w", err)
+		return domain.Task{}, false, fmt.Errorf("failed create task: %w", err)
 	}
 
-	if created.Enabled {
+	if inserted && created.Enabled {
 		s.heap.Upsert(&created)
 	}
-	return created, nil
+	return created, inserted, nil
 }
 
 func (s *TasksService) validateTask(task domain.Task) error {

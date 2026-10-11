@@ -15,7 +15,8 @@
 | 4 | Graceful stop | wait scheduler/sync → workers (queue) → drain observer → pool. |
 | 5 | REST API | Envelope `status`/`data`, camelCase, пагинация `limit`/`offset`/`meta`, `fields=`. |
 | 6 | Auth API | `X-PRIVATE-TOKEN` + `APP_ALLOW_IP` (пустые → 401 / deny-all 403). |
-| 7 | Хранение логов | api/runtime файлы, ротация по дню и `LOGGER_MAX_SIZE_MB`, формат `[date][Level]: message = … \| key = val`. |
+| 7 | Хранение логов | api/runtime файлы, ротация по дню и `LOGGER_MAX_SIZE_MB`, формат `[date][Level]: message = … \| key = val`. Имя файла: `YYYY-MM-DD_HH-MM-SS_<app>_<pid>_api\|runtime.log`. |
+| 15 | Идемпотентный create | Уникальный `name`. Повторный `POST /tasks` возвращает существующую задачу. |
 
 ---
 
@@ -30,7 +31,6 @@
 | 12 | Миграции / create-db | средняя | todo | Упростить bootstrap БД. |
 | 13 | Структурированные ошибки выполнения | средняя | todo | Exit code, duration, truncated output. |
 | 14 | UI + лимиты list | средняя–высокая | todo | UI поверх уже готовой пагинации API. |
-| 15 | Идемпотентный create | средняя | todo | Unique name / idempotency key. |
 | 16 | Failed oneshot | низкая | skip/watch | Маловероятны; при появлении — disable при fail. |
 | 17 | Shell privilege | средняя | todo | Отдельные права/флаг для shell-задач. |
 

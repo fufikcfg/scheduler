@@ -33,7 +33,7 @@ func (h *TasksHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		enabled = *req.Enabled
 	}
 
-	task, err := h.taskService.CreateTask(domain.NewTaskUninitialized(
+	task, created, err := h.taskService.CreateTask(domain.NewTaskUninitialized(
 		req.Name,
 		req.Type,
 		configFromRaw(req.Config),
@@ -45,5 +45,9 @@ func (h *TasksHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	responseHandler.Success(http.StatusCreated, TaskDTOFromDomain(task))
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	responseHandler.Success(status, TaskDTOFromDomain(task))
 }

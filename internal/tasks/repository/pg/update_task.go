@@ -47,6 +47,9 @@ func (r *TasksRepository) UpdateTask(ctx context.Context, taskID int64, fields m
 
 	result, err := r.pool.Exec(opCtx, query, args...)
 	if err != nil {
+		if isUniqueViolation(err) {
+			return fmt.Errorf("%w: task name already exists", apperr.ErrConflict)
+		}
 		return err
 	}
 

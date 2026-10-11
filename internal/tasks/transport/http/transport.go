@@ -16,7 +16,7 @@ type TasksHandler struct {
 }
 
 type TasksService interface {
-	CreateTask(task domain.Task) (domain.Task, error)
+	CreateTask(task domain.Task) (domain.Task, bool, error)
 	GetTask(ctx context.Context, taskID int64) (domain.Task, error)
 	ListTasks(ctx context.Context, filter repository.ListFilter) (repository.ListResult, error)
 	UpdateTaskFields(ctx context.Context, taskID int64, update service.TaskUpdate) (domain.Task, error)

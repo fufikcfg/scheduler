@@ -13,7 +13,9 @@ func Load(path string) error {
 	if err != nil {
 		return fmt.Errorf("open env file: %w", err)
 	}
-	defer file.Close()
+	defer func(file *os.File) {
+		_ = file.Close()
+	}(file)
 
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {

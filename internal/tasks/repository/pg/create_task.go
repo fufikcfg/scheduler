@@ -2,14 +2,16 @@ package pg
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/statuses"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
+	"github.com/jackc/pgx/v5"
 )
 
-func (r *TasksRepository) CreateTask(task domain.Task) (domain.Task, error) {
+func (r *TasksRepository) CreateTask(task domain.Task) (domain.Task, bool, error) {
 	now := time.Now().Unix()
 	if task.CreatedAt <= 0 {
 		task.CreatedAt = now
@@ -29,6 +31,7 @@ func (r *TasksRepository) CreateTask(task domain.Task) (domain.Task, error) {
 		    name, enabled, type, config, status_id,
 		    anchor_at, interval_sec, next_run_at, created_at, updated_at
 		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		ON CONFLICT (name) DO NOTHING
 		RETURNING` + taskColumns
 
 	ctx, cancel := context.WithTimeout(context.Background(), r.pool.OpTimeout())
@@ -51,8 +54,15 @@ func (r *TasksRepository) CreateTask(task domain.Task) (domain.Task, error) {
 
 	created, err := scanTask(row)
 	if err != nil {
-		return domain.Task{}, fmt.Errorf("failed create task: %w", err)
+		if errors.Is(err, pgx.ErrNoRows) {
+			existing, getErr := r.GetTaskByName(ctx, task.Name)
+			if getErr != nil {
+				return domain.Task{}, false, getErr
+			}
+			return existing, false, nil
+		}
+		return domain.Task{}, false, fmt.Errorf("failed create task: %w", err)
 	}
 
-	return created, nil
+	return created, true, nil
 }

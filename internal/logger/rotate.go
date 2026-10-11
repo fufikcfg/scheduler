@@ -21,6 +21,7 @@ type rotatingFile struct {
 	dir     string
 	appName string
 	kind    logKind
+	pid     int
 	maxSize int64
 
 	file *os.File
@@ -33,6 +34,7 @@ func newRotatingFile(dir, appName string, kind logKind, maxSize int64) (*rotatin
 		dir:     dir,
 		appName: appName,
 		kind:    kind,
+		pid:     os.Getpid(),
 		maxSize: maxSize,
 	}
 	if err := r.rotate(time.Now()); err != nil {
@@ -85,7 +87,7 @@ func (r *rotatingFile) rotate(now time.Time) error {
 		r.file = nil
 	}
 
-	name := fmt.Sprintf("%s_%s_.%s.log", now.Format("2006-01-02__15-04-05"), r.appName, r.kind)
+	name := fmt.Sprintf("%s_%s_%d_%s.log", now.Format("2006-01-02_15-04-05"), r.appName, r.pid, r.kind)
 	path := filepath.Join(r.dir, name)
 
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)

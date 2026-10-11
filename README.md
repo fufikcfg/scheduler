@@ -137,7 +137,7 @@ bin\scripts\service_uninstall.bat
 | `LOGGER_MAX_SIZE_MB` | Макс. размер файла лога в МБ (default `10`), затем ротация |
 | `LOGGER_FORMAT` | `inline` (default, стандарт) или `console` (удобно для `Makefile.bat run` + Ctrl+C) |
 
-Логи: `YYYY-MM-DD__HH-MM-SS_<app>_.api.log` (HTTP) и `..._.runtime.log` (остальное).
+Логи: `YYYY-MM-DD_HH-MM-SS_<app>_<pid>_api.log` (HTTP) и `..._<pid>_runtime.log` (остальное).
 
 **Форматы логов:**
 - `inline` (по умолчанию) — стандартный однострочный: `[yyyy/MM/dd hh:mm:ss][Level]: message = … | key = value`
@@ -163,7 +163,7 @@ Auth на `/api/*`: заголовок `X-PRIVATE-TOKEN` = `APP_KEY`, со сп�
 |---|---|---|
 | `GET` | `/tasks` | Список. Query: `enabled`, `type`, `status`, `limit` (опц.), `offset`, `fields` |
 | `GET` | `/tasks/{id}` | Одна задача. Query: `fields` |
-| `POST` | `/tasks` | Создать |
+| `POST` | `/tasks` | Создать. Повтор с тем же `name` возвращает уже существующую задачу (HTTP 200, без второй записи) |
 | `PUT` | `/tasks/{id}` | Обновить переданные поля |
 | `DELETE` | `/tasks/{id}` | Удалить |
 | `POST` | `/tasks/{id}/enable` | Включить |
@@ -203,7 +203,7 @@ X-API-Key: <APP_KEY>
 }
 ```
 
-`name` и `type` обязательны, `intervalSec` ≥ 0. `enabled` опционален (default `true`). Ошибка валидации — HTTP 400 + `data.fields`; неизвестный id — 404; неверный ключ — 401; IP не в allowlist — 403.
+`name` и `type` обязательны, `intervalSec` ≥ 0. `name` уникален: первый `POST` отвечает 201, повторный с тем же именем — 200 и ту же задачу, даже если тело отличается. Смена имени на уже занятое — 409. `enabled` опционален (default `true`). Ошибка валидации — HTTP 400 + `data.fields`; неизвестный id — 404; неверный ключ — 401; IP не в allowlist — 403.
 
 Типы:
 

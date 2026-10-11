@@ -19,7 +19,7 @@ type TasksService struct {
 }
 
 type TasksRepository interface {
-	CreateTask(task domain.Task) (domain.Task, error)
+	CreateTask(task domain.Task) (domain.Task, bool, error)
 	GetTask(ctx context.Context, taskID int64) (domain.Task, error)
 	ListTasks(ctx context.Context, filter repository.ListFilter) (repository.ListResult, error)
 	GetTasksDueWithin(ctx context.Context, seconds int) ([]domain.Task, error)
