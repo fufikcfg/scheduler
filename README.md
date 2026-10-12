@@ -6,7 +6,8 @@
 
 - Go
 - PostgreSQL
-- [goose](https://github.com/pressly/goose) для миграций
+
+Миграции встроены в бинарник (goose как библиотека): отдельный CLI goose не нужен.
 
 ## Запуск
 
@@ -20,6 +21,7 @@ make env
 make key-generate-xml
 make key-generate-env
 make migrate
+make seed
 make run
 ```
 
@@ -31,6 +33,7 @@ Makefile.bat env
 Makefile.bat key-generate-xml
 Makefile.bat key-generate-env
 Makefile.bat migrate
+Makefile.bat seed
 Makefile.bat run
 ```
 
@@ -38,6 +41,8 @@ Makefile.bat run
 - `env` — `settings/.env.example` → `.env`
 - `key-generate-xml` — пишет ключ в `<APP_KEY>` в `settings.xml`
 - `key-generate-env` — пишет `APP_KEY` в `.env`
+- `migrate` — `scheduler migrate up` (DDL из `migrations/*.sql`)
+- `seed` — `scheduler seed` (тестовые данные из `migrations/seed/`)
 
 ```xml
 <db>
@@ -54,7 +59,8 @@ DB_PORT=5432
 
 `settings.xml`, `.env`. Секции: `db`, `app`, `service`, `logs`.
 
-Перед `migrate` должна существовать БД из `DB_NAME` (по умолчанию `scheduler`).
+Перед `migrate` должна существовать БД из `DB_NAME` (по умолчанию `scheduler`).  
+Пустые теги в `settings.xml` не затирают значения из `.env`.
 
 ## Сборка
 
@@ -108,7 +114,7 @@ bin\scripts\service_stop.bat
 bin\scripts\service_uninstall.bat
 ```
 
-Команды бинарника: `install`, `uninstall`, `start`, `stop`, `restart`.
+Команды бинарника: `migrate up`, `seed`, `install`, `uninstall`, `start`, `stop`, `restart`.
 
 ## Переменные в `.env`
 
@@ -174,7 +180,7 @@ Auth на `/api/*`: заголовок `X-PRIVATE-TOKEN` = `APP_KEY`, со сп�
 
 ```http
 GET /api/v1/tasks?limit=50&offset=15&fields=id,name,status
-X-API-Key: <APP_KEY>
+X-PRIVATE-TOKEN: <APP_KEY>
 ```
 
 ```json
@@ -192,7 +198,7 @@ X-API-Key: <APP_KEY>
 ```http
 POST /api/v1/tasks
 Content-Type: application/json
-X-API-Key: <APP_KEY>
+X-PRIVATE-TOKEN: <APP_KEY>
 
 {
   "name": "echo job",

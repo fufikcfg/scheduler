@@ -41,6 +41,17 @@ func (c Config) OpTimeout() time.Duration {
 	return d
 }
 
+func (c Config) ConnString() string {
+	return fmt.Sprintf(
+		"postgres://%s:%s@%s:%s/%s?sslmode=disable",
+		c.User,
+		c.Password,
+		c.Host,
+		c.Port,
+		c.Database,
+	)
+}
+
 func (c Config) validate() error {
 	if strings.TrimSpace(c.Host) == "" {
 		return fmt.Errorf("DB_HOST is required")

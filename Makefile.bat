@@ -28,6 +28,7 @@ if exist ".env" (
 
 if /I "%~1"=="run" goto run
 if /I "%~1"=="migrate" goto migrate
+if /I "%~1"=="seed" goto seed
 if /I "%~1"=="build" goto build
 if /I "%~1"=="build-dist" goto build_dist
 if /I "%~1"=="service-install" goto service_install
@@ -60,6 +61,10 @@ exit /b %ERRORLEVEL%
 
 :migrate
 call "%~dp0scripts\win\migrate.bat"
+exit /b %ERRORLEVEL%
+
+:seed
+call "%~dp0scripts\win\seed.bat"
 exit /b %ERRORLEVEL%
 
 :build
@@ -105,5 +110,5 @@ call "%~dp0bin\scripts\service_stop.bat"
 exit /b %ERRORLEVEL%
 
 :usage
-echo Usage: Makefile.bat ^<xml^|env^|key-generate-xml^|key-generate-env^|migrate^|run^|build^|build-dist^|service-install^|service-uninstall^|service-start^|service-stop^>
+echo Usage: Makefile.bat ^<xml^|env^|key-generate-xml^|key-generate-env^|migrate^|seed^|run^|build^|build-dist^|service-install^|service-uninstall^|service-start^|service-stop^>
 exit /b 1

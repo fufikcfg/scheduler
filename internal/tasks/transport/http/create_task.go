@@ -23,7 +23,7 @@ func (h *TasksHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	responseHandler := response.NewResponse(logger.FromContext(ctx), w)
 
 	var req CreateTaskRequest
-	if err := request.Validate(r, &req); err != nil {
+	if err := request.Validate(w, r, &req); err != nil {
 		responseHandler.Error(err, "failed validate create task")
 		return
 	}

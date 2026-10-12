@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"crypto/subtle"
 	"net"
 	"net/http"
 	"strings"
@@ -32,7 +33,7 @@ func Auth(apiKey string, allowIPs []string, log *logger.Logger) Middleware {
 			}
 
 			got := strings.TrimSpace(r.Header.Get(PrivateTokenHeader))
-			if got == "" || got != apiKey {
+			if got == "" || subtle.ConstantTimeCompare([]byte(got), []byte(apiKey)) != 1 {
 				resp.Error(apperr.ErrUnauthorized, "invalid private token")
 				return
 			}

@@ -19,7 +19,6 @@ type Server struct {
 	router          *Router
 	server          *http.Server
 	shutdownTimeout time.Duration
-	middlewares     []middleware.Middleware
 }
 
 func NewServer(
@@ -28,7 +27,11 @@ func NewServer(
 	logger *logger.Logger,
 	auth middleware.AuthConfig,
 ) *Server {
-	router := NewRouter("api", middleware.GetMiddlewares(logger, auth))
+	router := NewRouter(
+		"api",
+		middleware.BaseMiddlewares(logger),
+		middleware.AuthMiddleware(logger, auth),
+	)
 	timeout, _ := config.ShutdownTimeoutDuration()
 	addr := config.ListenAddr()
 	return &Server{
@@ -38,8 +41,12 @@ func NewServer(
 		router:          router,
 		shutdownTimeout: timeout,
 		server: &http.Server{
-			Addr:    addr,
-			Handler: router,
+			Addr:              addr,
+			Handler:           router,
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       30 * time.Second,
+			WriteTimeout:      30 * time.Second,
+			IdleTimeout:       60 * time.Second,
 		},
 	}
 }

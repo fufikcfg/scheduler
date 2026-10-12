@@ -30,7 +30,7 @@ func (h *TasksHandler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req UpdateTaskRequest
-	if err := request.Validate(r, &req); err != nil {
+	if err := request.Validate(w, r, &req); err != nil {
 		responseHandler.Error(err, "failed validate update task")
 		return
 	}

@@ -11,5 +11,6 @@ type Route struct {
 	Method     string
 	Path       string
 	Module     http.HandlerFunc
+	Public     bool
 	Middleware []middleware.Middleware
 }

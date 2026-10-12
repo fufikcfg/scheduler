@@ -25,13 +25,20 @@ type AuthConfig struct {
 	AllowIPs []string
 }
 
-func GetMiddlewares(log *logger.Logger, auth AuthConfig) []Middleware {
+func BaseMiddlewares(log *logger.Logger) []Middleware {
 	return []Middleware{
 		GetRequestID(),
 		Logger(log),
 		Recoverer(log),
-		Auth(auth.APIKey, auth.AllowIPs, log),
 	}
+}
+
+func GetMiddlewares(log *logger.Logger, auth AuthConfig) []Middleware {
+	return append(BaseMiddlewares(log), Auth(auth.APIKey, auth.AllowIPs, log))
+}
+
+func AuthMiddleware(log *logger.Logger, auth AuthConfig) Middleware {
+	return Auth(auth.APIKey, auth.AllowIPs, log)
 }
 
 func GetRequestID() Middleware {

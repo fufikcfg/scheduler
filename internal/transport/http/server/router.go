@@ -13,16 +13,19 @@ type Router struct {
 	chi.Router
 	prefix      string
 	middlewares []middleware.Middleware
+	auth        middleware.Middleware
 }
 
 func NewRouter(
 	prefix string,
-	middleware []middleware.Middleware,
+	base []middleware.Middleware,
+	auth middleware.Middleware,
 ) *Router {
 	return &Router{
-		chi.NewRouter(),
-		prefix,
-		middleware,
+		Router:      chi.NewRouter(),
+		prefix:      prefix,
+		middlewares: base,
+		auth:        auth,
 	}
 }
 
@@ -36,14 +39,14 @@ func (r *Router) registerSingle(route Route) {
 	path := fmt.Sprintf("/%s/%s%s", r.getPrefix(), route.Version, route.Path)
 
 	var middlewares []func(http.Handler) http.Handler
-	for _, defaultMiddlewares := range r.middlewares {
-		middlewares = append(middlewares, defaultMiddlewares)
+	for _, mw := range r.middlewares {
+		middlewares = append(middlewares, mw)
 	}
-
-	if len(route.Middleware) > 0 {
-		for i, mw := range route.Middleware {
-			middlewares[i] = mw
-		}
+	if !route.Public && r.auth != nil {
+		middlewares = append(middlewares, r.auth)
+	}
+	for _, mw := range route.Middleware {
+		middlewares = append(middlewares, mw)
 	}
 
 	if len(middlewares) > 0 {

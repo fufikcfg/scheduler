@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/app"
+	"github.com/fufikcfg/scheduler/internal/migrate"
 	kservice "github.com/kardianos/service"
 )
 
@@ -48,6 +49,9 @@ func (p *program) Stop(s kservice.Service) error {
 }
 
 func Main() error {
+	if handled, err := migrate.HandleArgs(os.Args[1:]); handled {
+		return err
+	}
 	if handled, err := Control(os.Args[1:]); handled {
 		return err
 	}

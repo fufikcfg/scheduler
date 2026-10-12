@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/fufikcfg/scheduler/internal/dotenv"
@@ -42,20 +45,20 @@ func Read(cfg any, section string) error {
 		return nil
 	}
 
-	fragment, err := extractSection(xmlPath, section)
+	values, err := extractSectionValues(xmlPath, section)
 	if err != nil {
 		return err
 	}
-	if fragment == nil {
+	if len(values) == 0 {
 		return nil
 	}
-	if err := xml.Unmarshal(fragment, cfg); err != nil {
-		return fmt.Errorf("parse settings.xml <%s>: %w", section, err)
+	if err := applyNonEmpty(cfg, values); err != nil {
+		return fmt.Errorf("apply settings.xml <%s>: %w", section, err)
 	}
 	return nil
 }
 
-func extractSection(path, section string) ([]byte, error) {
+func extractSectionValues(path, section string) (map[string]string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read settings.xml: %w", err)
@@ -70,7 +73,78 @@ func extractSection(path, section string) ([]byte, error) {
 	if target == nil {
 		return nil, nil
 	}
-	return xml.Marshal(target)
+
+	out := make(map[string]string, len(target.Nodes))
+	for _, child := range target.Nodes {
+		name := child.XMLName.Local
+		if name == "" {
+			continue
+		}
+		out[name] = strings.TrimSpace(child.Content)
+	}
+	return out, nil
+}
+
+func applyNonEmpty(cfg any, values map[string]string) error {
+	v := reflect.ValueOf(cfg)
+	if v.Kind() != reflect.Pointer || v.IsNil() {
+		return fmt.Errorf("cfg must be a non-nil pointer")
+	}
+	v = v.Elem()
+	if v.Kind() != reflect.Struct {
+		return fmt.Errorf("cfg must be a pointer to struct")
+	}
+
+	t := v.Type()
+	for i := 0; i < t.NumField(); i++ {
+		field := t.Field(i)
+		xmlTag := field.Tag.Get("xml")
+		if xmlTag == "" || xmlTag == "-" {
+			continue
+		}
+		name := strings.Split(xmlTag, ",")[0]
+		raw, ok := values[name]
+		if !ok || raw == "" {
+			continue
+		}
+
+		fv := v.Field(i)
+		if !fv.CanSet() {
+			continue
+		}
+
+		switch fv.Kind() {
+		case reflect.String:
+			fv.SetString(raw)
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			n, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			fv.SetInt(n)
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+			n, err := strconv.ParseUint(raw, 10, 64)
+			if err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			fv.SetUint(n)
+		case reflect.Bool:
+			b, err := strconv.ParseBool(raw)
+			if err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			fv.SetBool(b)
+		case reflect.Float32, reflect.Float64:
+			n, err := strconv.ParseFloat(raw, 64)
+			if err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			fv.SetFloat(n)
+		default:
+			return fmt.Errorf("%s: unsupported field type %s", name, fv.Kind())
+		}
+	}
+	return nil
 }
 
 type node struct {
