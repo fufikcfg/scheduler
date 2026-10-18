@@ -7,13 +7,13 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/fufikcfg/scheduler/internal/config"
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/transport/http/middleware"
 	"go.uber.org/zap"
 )
 
 type Server struct {
-	config          Config
 	apiConfig       APIConfig
 	logger          *logger.Logger
 	router          *Router
@@ -22,7 +22,7 @@ type Server struct {
 }
 
 func NewServer(
-	config Config,
+	cfg config.ServerConfig,
 	apiConfig APIConfig,
 	logger *logger.Logger,
 	auth middleware.AuthConfig,
@@ -32,16 +32,13 @@ func NewServer(
 		middleware.BaseMiddlewares(logger),
 		middleware.AuthMiddleware(logger, auth),
 	)
-	timeout, _ := config.ShutdownTimeoutDuration()
-	addr := config.ListenAddr()
 	return &Server{
-		config:          config,
 		apiConfig:       apiConfig,
 		logger:          logger,
 		router:          router,
-		shutdownTimeout: timeout,
+		shutdownTimeout: cfg.ShutdownTimeout,
 		server: &http.Server{
-			Addr:              addr,
+			Addr:              cfg.ListenAddr(),
 			Handler:           router,
 			ReadHeaderTimeout: 10 * time.Second,
 			ReadTimeout:       30 * time.Second,

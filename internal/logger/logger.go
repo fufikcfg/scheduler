@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/fufikcfg/scheduler/internal/bootstrap"
+	"github.com/fufikcfg/scheduler/internal/config"
 	"github.com/fufikcfg/scheduler/internal/ctxkey"
-	"github.com/fufikcfg/scheduler/internal/utils/pathutil"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
+
+const FormatConsole = "console"
 
 type Logger struct {
 	*zap.Logger
@@ -24,30 +25,21 @@ type Bundle struct {
 	apiFile     *rotatingFile
 }
 
-func NewBundle(config Config) (*Bundle, error) {
-	level, err := parseLevel(config.Level)
+func NewBundle(cfg config.LoggerConfig) (*Bundle, error) {
+	level, err := parseLevel(cfg.Level)
 	if err != nil {
 		return nil, err
 	}
 
-	baseDir, err := bootstrap.ResolveWorkDir()
-	if err != nil {
-		return nil, fmt.Errorf("resolve work dir: %w", err)
-	}
-	logDir := pathutil.Resolve(config.Path, baseDir)
-	if err := os.MkdirAll(logDir, 0755); err != nil {
+	if err := os.MkdirAll(cfg.Path, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create directory: %w", err)
 	}
 
-	maxBytes, err := config.maxSizeBytes()
+	runtimeFile, err := newRotatingFile(cfg.Path, cfg.AppName, kindRuntime, cfg.MaxBytes)
 	if err != nil {
 		return nil, err
 	}
-	runtimeFile, err := newRotatingFile(logDir, config.AppName, kindRuntime, maxBytes)
-	if err != nil {
-		return nil, err
-	}
-	apiFile, err := newRotatingFile(logDir, config.AppName, kindAPI, maxBytes)
+	apiFile, err := newRotatingFile(cfg.Path, cfg.AppName, kindAPI, cfg.MaxBytes)
 	if err != nil {
 		_ = runtimeFile.Close()
 		return nil, err
@@ -56,17 +48,17 @@ func NewBundle(config Config) (*Bundle, error) {
 	stdout := zapcore.Lock(zapcore.AddSync(nopSyncWriter{os.Stdout}))
 
 	opts := []zap.Option{}
-	if config.Format == FormatConsole {
+	if cfg.Format == FormatConsole {
 		opts = append(opts, zap.AddCaller())
 	}
 
 	runtimeLogger := zap.New(zapcore.NewTee(
-		newCore(config.Format, level, stdout),
-		newCore(config.Format, level, zapcore.AddSync(runtimeFile)),
+		newCore(cfg.Format, level, stdout),
+		newCore(cfg.Format, level, zapcore.AddSync(runtimeFile)),
 	), opts...)
 	apiLogger := zap.New(zapcore.NewTee(
-		newCore(config.Format, level, stdout),
-		newCore(config.Format, level, zapcore.AddSync(apiFile)),
+		newCore(cfg.Format, level, stdout),
+		newCore(cfg.Format, level, zapcore.AddSync(apiFile)),
 	), opts...)
 
 	return &Bundle{

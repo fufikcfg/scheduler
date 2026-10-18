@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/fufikcfg/scheduler/internal/bootstrap"
+	"github.com/fufikcfg/scheduler/internal/config"
 	kservice "github.com/kardianos/service"
 )
 
@@ -20,7 +20,7 @@ func (p *nopProgram) Start(s kservice.Service) error { return nil }
 func (p *nopProgram) Stop(s kservice.Service) error  { return nil }
 
 func NewConfig() (*kservice.Config, error) {
-	workDir, err := bootstrap.ResolveWorkDir()
+	workDir, err := config.ResolveAppDir()
 	if err != nil {
 		return nil, fmt.Errorf("resolve working directory: %w", err)
 	}

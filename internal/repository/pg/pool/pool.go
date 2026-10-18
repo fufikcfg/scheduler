@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/fufikcfg/scheduler/internal/config"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,9 +26,9 @@ type ConnectionPool struct {
 
 func NewConnectionPool(
 	ctx context.Context,
-	config Config,
+	cfg config.DBConfig,
 ) (*ConnectionPool, error) {
-	pgxconfig, err := pgxpool.ParseConfig(config.ConnString())
+	pgxconfig, err := pgxpool.ParseConfig(cfg.ConnString())
 	if err != nil {
 		return nil, fmt.Errorf("parse pgxconfig: %w", err)
 	}
@@ -38,12 +39,13 @@ func NewConnectionPool(
 	}
 
 	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
 		return nil, fmt.Errorf("ping pgxpool: %w", err)
 	}
 
 	return &ConnectionPool{
 		Pool:      pool,
-		opTimeout: config.OpTimeout(),
+		opTimeout: cfg.Timeout,
 	}, nil
 }
 

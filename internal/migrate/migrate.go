@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/fufikcfg/scheduler/internal/repository/pg/pool"
+	"github.com/fufikcfg/scheduler/internal/config"
 	"github.com/fufikcfg/scheduler/migrations"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -58,11 +58,11 @@ func Seed() error {
 }
 
 func withDB(fn func(*sql.DB) error) error {
-	cfg, err := pool.NewConfig()
+	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
-	db, err := sql.Open("pgx", cfg.ConnString())
+	db, err := sql.Open("pgx", cfg.DB.ConnString())
 	if err != nil {
 		return fmt.Errorf("open db: %w", err)
 	}

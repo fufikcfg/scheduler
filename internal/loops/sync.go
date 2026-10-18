@@ -18,7 +18,6 @@ import (
 // снятие stale lock
 // обновление heap
 type SyncLoop struct {
-	ctx         context.Context
 	loop        time.Duration
 	lockTimeout time.Duration
 	tasks       *service.TasksService
@@ -28,7 +27,6 @@ type SyncLoop struct {
 }
 
 func NewSyncLoop(
-	ctx context.Context,
 	loop time.Duration,
 	lockTimeout time.Duration,
 	tasks *service.TasksService,
@@ -36,7 +34,6 @@ func NewSyncLoop(
 	logger *logger.Logger,
 ) *SyncLoop {
 	return &SyncLoop{
-		ctx:         ctx,
 		loop:        loop,
 		lockTimeout: lockTimeout,
 		tasks:       tasks,
@@ -46,16 +43,16 @@ func NewSyncLoop(
 	}
 }
 
-func (sl *SyncLoop) CheckoutStorage() {
-	if sl.ctx.Err() != nil {
+func (sl *SyncLoop) CheckoutStorage(ctx context.Context) {
+	if ctx.Err() != nil {
 		return
 	}
 
 	if sl.lockTimeout > 0 {
 		olderThan := time.Now().Unix() - int64(sl.lockTimeout.Seconds())
-		unlocked, err := sl.tasks.UnlockStale(sl.ctx, olderThan)
+		unlocked, err := sl.tasks.UnlockStale(ctx, olderThan)
 		if err != nil {
-			if sl.ctx.Err() != nil {
+			if ctx.Err() != nil {
 				return
 			}
 			sl.logger.Error("failed to unlock stale tasks", zap.Error(err))
@@ -68,13 +65,13 @@ func (sl *SyncLoop) CheckoutStorage() {
 		}
 	}
 
-	if sl.ctx.Err() != nil {
+	if ctx.Err() != nil {
 		return
 	}
 
-	tasks, err := sl.tasks.GetTasksDueWithin(sl.ctx, int(sl.loop.Seconds()))
+	tasks, err := sl.tasks.GetTasksDueWithin(ctx, int(sl.loop.Seconds()))
 	if err != nil {
-		if sl.ctx.Err() != nil {
+		if ctx.Err() != nil {
 			return
 		}
 		sl.logger.Error("failed to get tasks from storage", zap.Error(err))
@@ -135,20 +132,20 @@ func ShouldAdopt(inFlight bool, scheduled *domain.Task, stored domain.Task) bool
 	return true
 }
 
-func (sl *SyncLoop) Start() {
+func (sl *SyncLoop) Start(ctx context.Context) {
 	defer close(sl.done)
 
-	sl.CheckoutStorage()
+	sl.CheckoutStorage(ctx)
 	ticker := time.NewTicker(sl.loop)
 	defer ticker.Stop()
 
 	for {
 		select {
-		case <-sl.ctx.Done():
+		case <-ctx.Done():
 			sl.logger.Info("sync loops stopped")
 			return
 		case <-ticker.C:
-			sl.CheckoutStorage()
+			sl.CheckoutStorage(ctx)
 		}
 	}
 }

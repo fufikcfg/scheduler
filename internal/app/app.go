@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/logger"
@@ -22,9 +23,16 @@ type App struct {
 	scheduler *loops.SchedulerLoop
 	observer  *loops.Observer
 	pool      pool.Pool
+	started   atomic.Bool
 }
 
 func (a *App) Run(ctx context.Context) error {
+	a.started.Store(true)
+	go a.observer.Listen()
+	go a.syncLoop.Start(ctx)
+	go a.scheduler.Start(ctx)
+	a.worker.Start(ctx)
+
 	a.logger.Info("starting server")
 	return a.server.Run(ctx)
 }
@@ -35,17 +43,19 @@ func (a *App) Close() {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if a.scheduler != nil {
-			a.scheduler.Wait()
-		}
-		if a.syncLoop != nil {
-			a.syncLoop.Wait()
-		}
-		if a.worker != nil {
-			a.worker.Stop()
-		}
-		if a.observer != nil {
-			a.observer.Stop()
+		if a.started.Load() {
+			if a.scheduler != nil {
+				a.scheduler.Wait()
+			}
+			if a.syncLoop != nil {
+				a.syncLoop.Wait()
+			}
+			if a.worker != nil {
+				a.worker.Stop()
+			}
+			if a.observer != nil {
+				a.observer.Stop()
+			}
 		}
 		if a.pool != nil {
 			a.pool.Close()

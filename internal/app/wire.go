@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/fufikcfg/scheduler/internal/config"
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/loops"
@@ -19,62 +20,43 @@ import (
 )
 
 func NewApp(ctx context.Context) (*App, error) {
-	appConfig, err := NewConfig()
+	cfg, err := config.Load()
 	if err != nil {
 		return nil, err
 	}
 
-	logCfg, err := logger.NewConfig()
-	if err != nil {
-		return nil, err
-	}
-	logBundle, err := logger.NewBundle(logCfg)
+	var closers []func()
+	ok := false
+	defer func() {
+		if ok {
+			return
+		}
+		for i := len(closers) - 1; i >= 0; i-- {
+			closers[i]()
+		}
+	}()
+
+	logBundle, err := logger.NewBundle(cfg.Logger)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize logger: %w", err)
 	}
+	closers = append(closers, logBundle.Close)
 	runtimeLog := logBundle.Runtime
 	apiLog := logBundle.API
 
-	poolCfg, err := pool.NewConfig()
+	db, err := pool.NewConnectionPool(ctx, cfg.DB)
 	if err != nil {
-		logBundle.Close()
-		return nil, err
-	}
-	db, err := pool.NewConnectionPool(ctx, poolCfg)
-	if err != nil {
-		logBundle.Close()
 		return nil, fmt.Errorf("failed to initialize postgres connection pool: %w", err)
 	}
+	closers = append(closers, db.Close)
 
-	syncLoop, err := appConfig.SyncLoopDuration()
-	if err != nil {
-		db.Close()
-		logBundle.Close()
-		return nil, err
-	}
-	lockTimeout, err := appConfig.LockTimeoutDuration()
-	if err != nil {
-		db.Close()
-		logBundle.Close()
-		return nil, err
-	}
-
-	serverCfg, err := server.NewConfig()
-	if err != nil {
-		db.Close()
-		logBundle.Close()
-		return nil, err
-	}
-	apiConfig := server.NewAPIConfig(appConfig.APIMaxLimitValue())
-
+	apiConfig := server.NewAPIConfig(cfg.App.APIMaxLimit)
 	heap := minheap.NewTaskHeap()
-	jobs := make(chan *domain.Task, appConfig.JobBuffer)
+	jobs := make(chan *domain.Task, cfg.App.JobBuffer)
 
 	registry := handler.NewHandlerRegistry()
 	tasksModule, err := tasks.NewHTTPModule(db, heap, registry, apiConfig)
 	if err != nil {
-		db.Close()
-		logBundle.Close()
 		return nil, fmt.Errorf("failed to initialize tasks module: %w", err)
 	}
 
@@ -88,35 +70,26 @@ func NewApp(ctx context.Context) (*App, error) {
 	registry.Register("http", handler.NewHTTPHandler(runtimeLog, obs))
 
 	httpServer := server.NewServer(
-		serverCfg,
+		cfg.Server,
 		apiConfig,
 		apiLog,
 		middleware.AuthConfig{
-			APIKey:   appConfig.Key,
-			AllowIPs: middleware.ParseAllowIPs(appConfig.AllowIP),
+			APIKey:   cfg.App.Key,
+			AllowIPs: middleware.ParseAllowIPs(cfg.App.AllowIP),
 		},
 	)
-	httpServer.Router().RegisterRoutes(
-		tasksModule.Routes,
-	)
+	httpServer.Router().RegisterRoutes(tasksModule.Routes)
 
-	sync := loops.NewSyncLoop(ctx, syncLoop, lockTimeout, tasksModule.Service, heap, runtimeLog)
-	schedulerLoop := loops.NewSchedulerLoop(heap, runtimeLog, jobs, tasksModule.Service)
-	w := workers.NewWorker(runtimeLog, jobs, registry, obs, appConfig.WorkerLimit)
-
-	go obs.Listen()
-	go sync.Start()
-	go schedulerLoop.Start(ctx)
-	w.Start(ctx)
-
-	return &App{
+	application := &App{
 		logBundle: logBundle,
 		logger:    runtimeLog,
 		server:    httpServer,
-		worker:    w,
-		syncLoop:  sync,
-		scheduler: schedulerLoop,
+		worker:    workers.NewWorker(runtimeLog, jobs, registry, obs, cfg.App.WorkerLimit),
+		syncLoop:  loops.NewSyncLoop(cfg.App.SyncLoop, cfg.App.LockTimeout, tasksModule.Service, heap, runtimeLog),
+		scheduler: loops.NewSchedulerLoop(heap, runtimeLog, jobs, tasksModule.Service),
 		observer:  obs,
 		pool:      db,
-	}, nil
+	}
+	ok = true
+	return application, nil
 }

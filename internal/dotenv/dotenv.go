@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -44,39 +43,4 @@ func Load(path string) error {
 		return fmt.Errorf("read env file: %w", err)
 	}
 	return nil
-}
-
-func LoadFromCandidates(paths ...string) (string, error) {
-	for _, path := range paths {
-		if path == "" {
-			continue
-		}
-		info, err := os.Stat(path)
-		if err != nil || info.IsDir() {
-			continue
-		}
-		if err := Load(path); err != nil {
-			return "", err
-		}
-		return path, nil
-	}
-	return "", nil
-}
-
-func Candidates() []string {
-	paths := []string{".env"}
-
-	if cwd, err := os.Getwd(); err == nil {
-		paths = append(paths, filepath.Join(cwd, ".env"))
-	}
-
-	if exe, err := os.Executable(); err == nil {
-		exeDir := filepath.Dir(exe)
-		paths = append(paths,
-			filepath.Join(exeDir, ".env"),
-			filepath.Join(exeDir, "..", ".env"),
-		)
-	}
-
-	return paths
 }

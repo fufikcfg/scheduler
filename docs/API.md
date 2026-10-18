@@ -1,0 +1,367 @@
+# REST API
+
+Базовый URL: `http://<APP_SERVER_URL>/api/v1`. Все ответы — `Content-Type: application/json`.
+
+Содержание: [Аутентификация](#1-аутентификация) · [Формат ответа](#2-формат-ответа) · [Объект Task](#3-объект-task) · [Ручки](#4-ручки) · [Сценарии](#5-типовые-сценарии) · [Коды ошибок](#6-сводка-кодов-ошибок)
+
+---
+
+## 1. Аутентификация
+
+Каждый запрос к `/api/*` проходит две проверки по порядку:
+
+1. Заголовок `X-PRIVATE-TOKEN` должен точно совпасть с `APP_KEY`. Иначе — `401`.
+2. IP клиента (из TCP-соединения, прокси-заголовки не учитываются) должен быть в `APP_ALLOW_IP`. Иначе — `403`.
+
+```bash
+export APP_KEY=…                 # значение из .env
+export API=http://127.0.0.1:8080/api/v1
+alias sch='curl -sS -H "X-PRIVATE-TOKEN: $APP_KEY" -H "Content-Type: application/json"'
+```
+
+Ответы при отказе:
+
+```json
+{ "status": "error", "data": { "message": "invalid private token", "code": 401, "description": "unauthorized", "fields": [] } }
+{ "status": "error", "data": { "message": "private token is not configured", "code": 401, "description": "unauthorized", "fields": [] } }
+{ "status": "error", "data": { "message": "ip is not allowed", "code": 403, "description": "forbidden", "fields": [] } }
+{ "status": "error", "data": { "message": "ip allowlist is empty", "code": 403, "description": "forbidden", "fields": [] } }
+```
+
+Дополнительно: заголовок `X-Request-ID` — если передан, возвращается как есть; иначе генерируется UUID и возвращается в ответе. Он же пишется в api-лог.
+
+---
+
+## 2. Формат ответа
+
+Успех:
+
+```json
+{ "status": "success", "data": <объект | список> }
+```
+
+Список (только `GET /tasks`):
+
+```json
+{
+  "status": "success",
+  "data": {
+    "items": [ … ],
+    "meta": { "limit": 50, "offset": 0, "total": 120 }
+  }
+}
+```
+
+Ошибка:
+
+```json
+{
+  "status": "error",
+  "data": {
+    "message": "failed validate create task",
+    "code": 400,
+    "description": "invalid argument",
+    "fields": [ { "name": "name", "message": "name must be at least 3 characters" } ]
+  }
+}
+```
+
+- `message` — что делала ручка в момент ошибки (`failed create task`, `failed get task`, …).
+- `description` — категория: `invalid argument`, `not found`, `error conflict`, `unauthorized`, `forbidden`, `internal server error`.
+- `fields` — список полей с ошибками; заполнен только для ошибок валидации формата запроса (тело, query). Для ошибок бизнес-валидации (например, невалидный `config`) список пустой, а подробность — только в api-логе.
+
+---
+
+## 3. Объект Task
+
+```json
+{
+  "id": "12",
+  "name": "echo-job",
+  "enabled": true,
+  "type": "shell",
+  "config": "{\"command\":\"echo\",\"args\":[\"hi\"]}",
+  "status": "PENDING",
+  "intervalSec": 30,
+  "nextRunAt": 1791748800,
+  "lastRunAt": null,
+  "lastError": null,
+  "lockedBy": null,
+  "lockedAt": null,
+  "updatedAt": 1791748770,
+  "createdAt": 1791748770
+}
+```
+
+| Поле | Тип | Описание |
+|---|---|---|
+| `id` | string | Идентификатор (число в строке). |
+| `name` | string | Уникальное имя, 3–255 символов. |
+| `enabled` | bool | Участвует ли в планировании. |
+| `type` | string | `shell` или `http`. |
+| `config` | string \| null | **JSON-конфиг исполнителя в виде строки** — ровно тот текст, что был передан в `config` при создании. Клиенту нужно распарсить его отдельно. |
+| `status` | string | `PENDING`, `RUNNING`, `SUCCESS`, `FAILED`, `DISABLED`. |
+| `intervalSec` | int | Период в секундах; `0` — одноразовая. |
+| `nextRunAt` | int | Unix-секунды следующего запуска. |
+| `lastRunAt` | int \| null | Unix-секунды последнего завершения. |
+| `lastError` | string \| null | Текст последней ошибки; `null` после успешного запуска. |
+| `lockedBy` | string \| null | `scheduler` или `worker-N`, пока задача выполняется. |
+| `lockedAt` | int \| null | Когда взята блокировка. |
+| `updatedAt`, `createdAt` | int | Unix-секунды. |
+
+Обратите внимание на асимметрию: **на вход** `config` принимается как JSON-объект, **на выход** отдаётся как строка.
+
+### Параметр `fields`
+
+`GET /tasks` и `GET /tasks/{id}` принимают `?fields=a,b,c` — список полей объекта через запятую (имена как в JSON, camelCase). Неизвестное имя или пустой элемент → `400`:
+
+```json
+{ "status": "error", "data": { "message": "failed validate list tasks", "code": 400, "description": "invalid argument",
+  "fields": [ { "name": "fields", "message": "unknown field: foo" } ] } }
+```
+
+---
+
+## 4. Ручки
+
+| Метод | Путь | Успех | Назначение |
+|---|---|---|---|
+| `POST` | `/tasks` | `201` / `200` | Создать задачу (идемпотентно по `name`) |
+| `GET` | `/tasks` | `200` | Список с фильтрами и пагинацией |
+| `GET` | `/tasks/{id}` | `200` | Одна задача |
+| `PUT` | `/tasks/{id}` | `200` | Частичное обновление |
+| `DELETE` | `/tasks/{id}` | `200` | Удалить |
+| `POST` | `/tasks/{id}/enable` | `200` | Включить |
+| `POST` | `/tasks/{id}/disable` | `200` | Выключить |
+| `POST` | `/tasks/{id}/run` | `202` | Запустить сейчас |
+
+`{id}` — положительное целое; иначе `400` с `fields: [{ "name": "id", "message": "invalid task id" }]`.
+
+### 4.1 `POST /tasks` — создать
+
+Тело:
+
+| Поле | Тип | Обяз. | Правила |
+|---|---|---|---|
+| `name` | string | да | 3–255 символов, уникально |
+| `type` | string | да | должен быть зарегистрирован: `shell`, `http` |
+| `config` | object | да* | валидируется исполнителем выбранного типа (см. [TASK_TYPES.md](TASK_TYPES.md)); неизвестные ключи запрещены |
+| `intervalSec` | int | нет | `>= 0`; по умолчанию `0` (одноразовая) |
+| `enabled` | bool | нет | по умолчанию `true`; `false` → статус `DISABLED`, в планирование не попадает |
+
+\* формально поле необязательно, но оба текущих исполнителя требуют непустой `config`.
+
+Поведение:
+
+- Новая задача: `201`, статус `PENDING` (или `DISABLED`), `nextRunAt = now + intervalSec`. Включённая задача сразу попадает в очередь планировщика — ждать `APP_SYNC_LOOP` не нужно.
+- Задача с таким `name` уже существует: `200` и **существующая** задача, тело запроса игнорируется, вторая запись не создаётся.
+
+```bash
+sch -X POST $API/tasks -d '{
+  "name": "echo-job",
+  "type": "shell",
+  "intervalSec": 30,
+  "config": { "command": "echo", "args": ["hello"] }
+}'
+```
+
+```http
+HTTP/1.1 201 Created
+X-Request-ID: 6f2b0c7e-…
+
+{ "status": "success", "data": { "id": "12", "name": "echo-job", "enabled": true, "type": "shell",
+  "config": "{ \"command\": \"echo\", \"args\": [\"hello\"] }", "status": "PENDING", "intervalSec": 30,
+  "nextRunAt": 1791748800, "lastRunAt": null, "lastError": null, "lockedBy": null, "lockedAt": null,
+  "updatedAt": 1791748770, "createdAt": 1791748770 } }
+```
+
+Одноразовая HTTP-задача, выключенная при создании:
+
+```bash
+sch -X POST $API/tasks -d '{
+  "name": "notify-once",
+  "type": "http",
+  "intervalSec": 0,
+  "enabled": false,
+  "config": { "url": "https://example.org/hook", "method": "POST", "body": { "event": "deploy" } }
+}'
+```
+
+Ошибки:
+
+| Код | Когда | Пример `message` / `fields` |
+|---|---|---|
+| `400` | невалидный JSON | `fields: [{ "name": "body", "message": "invalid JSON body: …" }]` |
+| `400` | нарушены правила полей | `fields: [{ "name": "name", "message": "name must be at least 3 characters" }, { "name": "type", "message": "type is required" }]` |
+| `400` | неизвестный `type` или невалидный `config` | `message: "failed create task"`, `fields: []` (детали — в api-логе, например `invalid argument: shell config.command is required`) |
+
+### 4.2 `GET /tasks` — список
+
+Query-параметры:
+
+| Параметр | Тип | Описание |
+|---|---|---|
+| `enabled` | bool | `true`/`false`/`1`/`0` |
+| `type` | string | точное совпадение |
+| `status` | string | одно из имён статуса, регистр не важен |
+| `limit` | int ≥ 1 | размер страницы; не передан → **все записи** (`meta.limit = 0`). Если задан `APP_API_MAX_LIMIT`, `limit` больше него → `400` |
+| `offset` | int ≥ 0 | смещение; по умолчанию `0` |
+| `fields` | CSV | какие поля вернуть |
+
+Сортировка: `nextRunAt ASC, id ASC`. `meta.total` — число записей, подходящих под фильтры, без учёта пагинации.
+
+```bash
+sch "$API/tasks?enabled=true&status=failed&limit=20&offset=0&fields=id,name,status,lastError"
+```
+
+```json
+{
+  "status": "success",
+  "data": {
+    "items": [
+      { "id": "7", "name": "test-failing-cmd", "status": "FAILED", "lastError": "exit error: exit status 1" }
+    ],
+    "meta": { "limit": 20, "offset": 0, "total": 1 }
+  }
+}
+```
+
+Ошибки `400` с `fields`: `enabled must be a boolean`, `unknown status filter`, `limit must be an integer`, `limit must be greater than or equal to 1`, `limit must be less than or equal to N`, `offset must be an integer`, `offset must be greater than or equal to 0`.
+
+### 4.3 `GET /tasks/{id}` — одна задача
+
+```bash
+sch $API/tasks/12
+sch "$API/tasks/12?fields=status,nextRunAt,lockedBy"
+```
+
+```json
+{ "status": "success", "data": { "status": "RUNNING", "nextRunAt": 1791748800, "lockedBy": "worker-2" } }
+```
+
+`404`: `{ "message": "failed get task", "code": 404, "description": "not found" }`.
+
+### 4.4 `PUT /tasks/{id}` — частичное обновление
+
+Передаются только изменяемые поля; остальные остаются как есть. После слияния задача валидируется целиком (включая `config` под текущий `type`).
+
+| Поле | Правила | Побочный эффект |
+|---|---|---|
+| `name` | 3–255, уникально | занято другой задачей → `409` |
+| `type` | непустой, зарегистрирован | текущий `config` должен подходить новому типу |
+| `config` | object | заменяется целиком |
+| `intervalSec` | `>= 0` | `nextRunAt = now + intervalSec` (следующий запуск отсчитывается заново) |
+| `enabled` | bool | `true` → статус `PENDING`, задача в очередь; `false` → `DISABLED`, из очереди убирается |
+
+```bash
+sch -X PUT $API/tasks/12 -d '{ "intervalSec": 300, "config": { "command": "echo", "args": ["every 5 min"] } }'
+```
+
+Ответ `200` с полным объектом задачи.
+
+Ошибки: `400` (валидация, в т.ч. `fields: [{ "name": "type", "message": "type is required" }]` при `"type": ""`), `404`, `409` (`message: "failed update task"`, `description: "error conflict"`).
+
+Если задача выполняется в момент `PUT`, изменения записываются в БД, а в очередь обновлённая версия попадёт после завершения текущего запуска.
+
+### 4.5 `DELETE /tasks/{id}` — удалить
+
+```bash
+sch -X DELETE $API/tasks/12
+```
+
+```json
+{ "status": "success", "data": { "id": "12" } }
+```
+
+`404`, если задачи нет. Выполняющийся запуск не прерывается; события по завершении запишутся «в никуда» (строки уже нет) и попадут в лог как ошибки обработки.
+
+### 4.6 `POST /tasks/{id}/enable` / `POST /tasks/{id}/disable`
+
+```bash
+sch -X POST $API/tasks/12/disable
+sch -X POST $API/tasks/12/enable
+```
+
+Ответ `200` с объектом задачи.
+
+- `disable`: `enabled=false`, `status=DISABLED`, блокировка снимается, задача убирается из очереди. Текущий запуск (если идёт) не прерывается.
+- `enable`: `enabled=true`, `status=PENDING`. `nextRunAt` **не меняется**: если он в прошлом, задача выполнится сразу. Чтобы отложить — сначала `PUT` с `intervalSec`.
+
+### 4.7 `POST /tasks/{id}/run` — запустить сейчас
+
+```bash
+sch -X POST $API/tasks/12/run
+```
+
+```http
+HTTP/1.1 202 Accepted
+```
+
+Устанавливает `nextRunAt = now`, `status = PENDING` и кладёт задачу в очередь; планировщик заберёт её в ближайшие миллисекунды. Ответ — задача **до** запуска (статус `PENDING`); результат нужно опрашивать через `GET`.
+
+Ошибки:
+
+| Код | Когда |
+|---|---|
+| `400` | задача выключена (`message: "failed run task"`, `description: "invalid argument"`) |
+| `404` | нет такой задачи |
+| `409` | задача уже выполняется (`description: "error conflict"`) |
+
+Это единственный способ перезапустить одноразовую задачу, завершившуюся с `FAILED`.
+
+---
+
+## 5. Типовые сценарии
+
+### Создать, дождаться выполнения, посмотреть результат
+
+```bash
+ID=$(sch -X POST $API/tasks -d '{"name":"date-job","type":"shell","intervalSec":60,"config":{"command":"date"}}' | jq -r .data.id)
+sleep 65
+sch "$API/tasks/$ID?fields=status,lastRunAt,lastError,nextRunAt"
+```
+
+Вывод команды в API не возвращается — он в runtime-логе (`shell task output | task_id = …`).
+
+### Разовый запуск внешнего вебхука
+
+```bash
+sch -X POST $API/tasks -d '{
+  "name": "hook-now",
+  "type": "http",
+  "intervalSec": 0,
+  "config": { "url": "https://example.org/hook", "command": "rebuild", "params": {"env": "prod"}, "expected_statuses": [200, 202] }
+}'
+# тело запроса уйдёт как {"command":"rebuild","params":{"env":"prod"}}
+```
+
+После успеха задача станет `enabled=false`, `status=SUCCESS`. Повторить — `POST /tasks/{id}/run` вернёт `400` (задача выключена), поэтому сначала `enable`, потом `run`, либо `PUT {"enabled": true}` → задача выполнится сразу, т.к. `nextRunAt` в прошлом.
+
+### Найти все упавшие задачи
+
+```bash
+sch "$API/tasks?status=FAILED&fields=id,name,lastError,lastRunAt"
+```
+
+### Временно остановить всё
+
+```bash
+for id in $(sch "$API/tasks?enabled=true&fields=id" | jq -r '.data.items[].id'); do
+  sch -X POST $API/tasks/$id/disable > /dev/null
+done
+```
+
+---
+
+## 6. Сводка кодов ошибок
+
+| Код | `description` | Причины |
+|---|---|---|
+| `400` | `invalid argument` | невалидный JSON, нарушены правила полей, невалидный `config`, неизвестный `type`, невалидные query-параметры, `run` выключенной задачи |
+| `401` | `unauthorized` | нет/неверный `X-PRIVATE-TOKEN`, не настроен `APP_KEY` |
+| `403` | `forbidden` | IP не в `APP_ALLOW_IP`, allowlist пуст |
+| `404` | `not found` | нет задачи с таким `id` |
+| `409` | `error conflict` | `name` занято при `PUT`; `run` выполняющейся задачи |
+| `500` | `internal server error` | ошибка БД, паника в обработчике; детали — в api-логе с тем же `X-Request-ID` |
+
+Коды успеха: `200` (чтение, обновление, удаление, уже существующая задача при `POST`), `201` (создана), `202` (запуск принят).
