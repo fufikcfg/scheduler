@@ -3,5 +3,6 @@ package ctxkey
 type contextKey string
 
 const (
-	Logger contextKey = "logger"
+	Logger    contextKey = "logger"
+	RequestID contextKey = "request_id"
 )

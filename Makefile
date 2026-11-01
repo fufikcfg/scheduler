@@ -30,6 +30,12 @@ migrate:
 seed:
 	@./scripts/linux/seed.sh
 
+test:
+	go test ./...
+
+lint:
+	"$(shell go env GOPATH)/bin/golangci-lint" run ./...
+
 build:
 	@./scripts/linux/build.sh
 

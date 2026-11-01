@@ -1,0 +1,49 @@
+name: schedulerapp
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Test
+        run: go test -race ./...
+
+      - name: Vet
+        run: |
+          go vet ./...
+          go vet -tags service ./...
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/scheduler ./cmd/schedulerapp
+          GOOS=windows GOARCH=amd64 go build -trimpath -o /tmp/scheduler.exe ./cmd/schedulerapp
+          GOOS=windows GOARCH=amd64 go build -trimpath -tags service -o /tmp/scheduler-service.exe ./cmd/schedulerapp

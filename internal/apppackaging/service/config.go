@@ -58,6 +58,8 @@ func Control(args []string) (handled bool, err error) {
 		return true, fmt.Errorf("service %s failed: %w (valid actions: %q)", args[0], err, kservice.ControlAction)
 	}
 
-	fmt.Fprintf(os.Stdout, "service %s ok\n", args[0])
+	if _, err := fmt.Fprintf(os.Stdout, "service %s ok\n", args[0]); err != nil {
+		return true, err
+	}
 	return true, nil
 }

@@ -1,0 +1,62 @@
+name: schedulerapp-release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Test
+        run: |
+          go test -race ./...
+          go vet ./...
+          go vet -tags service ./...
+
+      - name: Package
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          root="$(pwd)"
+          stage="$root/dist/stage"
+          rm -rf "$root/dist"
+          mkdir -p "$stage/linux" "$stage/windows" "$stage/windows-service/scripts" "$root/dist"
+
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o "$stage/linux/scheduler" ./cmd/schedulerapp
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o "$stage/windows/scheduler.exe" ./cmd/schedulerapp
+          GOOS=windows GOARCH=amd64 go build -trimpath -tags service -ldflags "-s -w" -o "$stage/windows-service/scheduler.exe" ./cmd/schedulerapp
+
+          for dir in linux windows windows-service; do
+            cp settings/.env.example settings/settings.xml.example "$stage/$dir/"
+          done
+          cp scripts/win/service_install.bat \
+            scripts/win/service_uninstall.bat \
+            scripts/win/service_start.bat \
+            scripts/win/service_stop.bat \
+            "$stage/windows-service/scripts/"
+
+          tar -C "$stage/linux" -czf "$root/dist/scheduler_${version}_linux_amd64.tar.gz" .
+          ( cd "$stage/windows" && zip -r "$root/dist/scheduler_${version}_windows_amd64.zip" . )
+          ( cd "$stage/windows-service" && zip -r "$root/dist/scheduler_${version}_windows_amd64_service.zip" . )
+          rm -rf "$stage"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

@@ -14,13 +14,17 @@ func HandleArgs(args []string) (handled bool, err error) {
 		if err := Run(args[1:]); err != nil {
 			return true, err
 		}
-		fmt.Fprintln(os.Stdout, "migrate ok")
+		if _, err := fmt.Fprintln(os.Stdout, "migrate ok"); err != nil {
+			return true, err
+		}
 		return true, nil
 	case "seed":
 		if err := Seed(); err != nil {
 			return true, err
 		}
-		fmt.Fprintln(os.Stdout, "seed ok")
+		if _, err := fmt.Fprintln(os.Stdout, "seed ok"); err != nil {
+			return true, err
+		}
 		return true, nil
 	default:
 		return false, nil

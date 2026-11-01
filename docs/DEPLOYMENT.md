@@ -87,6 +87,25 @@ GOOS=windows GOARCH=amd64 go build -tags service -o dist/scheduler.exe ./cmd/sch
 GOOS=linux   GOARCH=amd64 CGO_ENABLED=0 go build -o dist/scheduler ./cmd/schedulerapp
 ```
 
+### GitHub
+
+Пуш в `main` и pull request запускают [`.github/workflows/ci.yml`](../.github/workflows/ci.yml): `go test -race`, `go vet` для обычной сборки и `-tags service`, кросс-сборка linux/amd64 и windows/amd64.
+
+Тег `v*` (например `v0.1.0`) запускает [`.github/workflows/release.yml`](../.github/workflows/release.yml) и кладёт три архива в GitHub Release:
+
+| Архив | Содержимое |
+|---|---|
+| `scheduler_<version>_linux_amd64.tar.gz` | `scheduler`, примеры `.env` и `settings.xml` |
+| `scheduler_<version>_windows_amd64.zip` | `scheduler.exe` без режима службы, те же примеры |
+| `scheduler_<version>_windows_amd64_service.zip` | `scheduler.exe` с `-tags service` и `scripts/service_*.bat` |
+
+Локальный `.env` в архив не входит: на машине его создают из примера и заполняют `DB_*`, `APP_KEY`, `APP_ALLOW_IP`. Workflow не копирует бинарник на сервер — адреса машины в репозитории нет.
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
 ---
 
 ## 4. Linux (прод)

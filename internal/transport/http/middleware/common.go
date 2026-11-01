@@ -52,7 +52,7 @@ func GetRequestID() Middleware {
 			w.Header().Set(RequestIDHeader, requestID)
 
 			next.ServeHTTP(w, r.WithContext(
-				context.WithValue(r.Context(), RequestIDHeader, requestID),
+				context.WithValue(r.Context(), ctxkey.RequestID, requestID),
 			))
 		})
 	}

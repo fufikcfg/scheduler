@@ -140,7 +140,7 @@ func (n nopSyncWriter) Write(p []byte) (int, error) { return n.w.Write(p) }
 func (n nopSyncWriter) Sync() error                 { return nil }
 
 func (l *Logger) Critical(msg string, fields ...zap.Field) {
-	if ce := l.Logger.Check(CriticalLevel, msg); ce != nil {
+	if ce := l.Check(CriticalLevel, msg); ce != nil {
 		ce.Write(fields...)
 	}
 }

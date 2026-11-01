@@ -57,7 +57,7 @@ func Seed() error {
 	})
 }
 
-func withDB(fn func(*sql.DB) error) error {
+func withDB(fn func(*sql.DB) error) (err error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -66,9 +66,13 @@ func withDB(fn func(*sql.DB) error) error {
 	if err != nil {
 		return fmt.Errorf("open db: %w", err)
 	}
-	defer db.Close()
+	defer func() {
+		if cerr := db.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("close db: %w", cerr)
+		}
+	}()
 
-	if err := db.Ping(); err != nil {
+	if err = db.Ping(); err != nil {
 		return fmt.Errorf("ping db: %w", err)
 	}
 	return fn(db)
