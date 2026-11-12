@@ -8,6 +8,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/tasks/service"
+	"go.uber.org/zap"
 )
 
 type EventHandler interface {
@@ -55,4 +56,26 @@ func NewBaseHandler(service *service.TasksService, logger *logger.Logger) BaseHa
 		service: service,
 		logger:  logger,
 	}
+}
+
+func (h *BaseHandler) enqueueAfterComplete(ctx context.Context, taskID int64) error {
+	task, err := h.service.GetTask(ctx, taskID)
+	if err != nil {
+		h.logger.Error("failed to reload task after complete",
+			zap.Int64("task_id", taskID),
+			zap.Error(err),
+		)
+		h.service.ReleaseInFlight(taskID)
+		return err
+	}
+
+	h.service.EnqueueAfterComplete(task)
+	return nil
+}
+
+func eventError(event events.Event) string {
+	if e, ok := event.Data["error"].(error); ok {
+		return e.Error()
+	}
+	return ""
 }

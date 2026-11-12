@@ -22,15 +22,16 @@ type Config struct {
 }
 
 type AppConfig struct {
-	Key         string        `xml:"APP_KEY" env:"APP_KEY"`
-	AllowIP     string        `xml:"APP_ALLOW_IP" env:"APP_ALLOW_IP"`
-	Name        string        `xml:"APP_NAME" env:"APP_NAME" env-default:"scheduler"`
-	SyncLoop    time.Duration `xml:"APP_SYNC_LOOP" env:"APP_SYNC_LOOP"`
-	LockTimeout time.Duration `xml:"APP_LOCK_TIMEOUT" env:"APP_LOCK_TIMEOUT" env-default:"5m"`
-	WorkerLimit int           `xml:"APP_WORKER_LIMIT" env:"APP_WORKER_LIMIT"`
-	JobBuffer   int           `xml:"APP_JOB_BUFFER" env:"APP_JOB_BUFFER"`
-	Timezone    string        `xml:"APP_TIMEZONE" env:"APP_TIMEZONE" env-default:"Europe/Moscow"`
-	APIMaxLimit int           `xml:"APP_API_MAX_LIMIT" env:"APP_API_MAX_LIMIT"`
+	Key           string        `xml:"APP_KEY" env:"APP_KEY"`
+	AllowIP       string        `xml:"APP_ALLOW_IP" env:"APP_ALLOW_IP"`
+	Name          string        `xml:"APP_NAME" env:"APP_NAME" env-default:"scheduler"`
+	SyncLoop      time.Duration `xml:"APP_SYNC_LOOP" env:"APP_SYNC_LOOP"`
+	LockTimeout   time.Duration `xml:"APP_LOCK_TIMEOUT" env:"APP_LOCK_TIMEOUT" env-default:"5m"`
+	WorkerLimit   int           `xml:"APP_WORKER_LIMIT" env:"APP_WORKER_LIMIT"`
+	JobBuffer     int           `xml:"APP_JOB_BUFFER" env:"APP_JOB_BUFFER"`
+	Timezone      string        `xml:"APP_TIMEZONE" env:"APP_TIMEZONE" env-default:"Europe/Moscow"`
+	APIMaxLimit   int           `xml:"APP_API_MAX_LIMIT" env:"APP_API_MAX_LIMIT"`
+	ShutdownGrace time.Duration `xml:"APP_SHUTDOWN_GRACE" env:"APP_SHUTDOWN_GRACE" env-default:"30s"`
 }
 
 type DBConfig struct {
@@ -110,6 +111,9 @@ func (c *Config) normalize() error {
 	}
 	if c.App.APIMaxLimit < 0 {
 		return fmt.Errorf("APP_API_MAX_LIMIT must be >= 0")
+	}
+	if c.App.ShutdownGrace < 0 {
+		return fmt.Errorf("APP_SHUTDOWN_GRACE must be >= 0")
 	}
 
 	if strings.TrimSpace(c.DB.Host) == "" {

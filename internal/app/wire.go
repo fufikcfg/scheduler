@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/fufikcfg/scheduler/internal/config"
 	"github.com/fufikcfg/scheduler/internal/events"
@@ -64,10 +65,12 @@ func NewApp(ctx context.Context) (*App, error) {
 	eventRegistry.Register(events.EventTaskStarted, obshandlers.NewTaskStartedHandler(tasksModule.Service, runtimeLog))
 	eventRegistry.Register(events.EventTaskFinished, obshandlers.NewTaskFinishedHandler(tasksModule.Service, runtimeLog))
 	eventRegistry.Register(events.EventTaskFailed, obshandlers.NewTaskFailedHandler(tasksModule.Service, runtimeLog))
+	eventRegistry.Register(events.EventTaskInterrupted, obshandlers.NewTaskInterruptedHandler(tasksModule.Service, runtimeLog))
+	eventRegistry.Register(events.EventTaskUnsupported, obshandlers.NewTaskUnsupportedHandler(tasksModule.Service, runtimeLog))
 	obs := loops.NewObserver(eventRegistry, runtimeLog)
 
-	registry.Register("shell", handler.NewShellHandler(runtimeLog, obs))
-	registry.Register("http", handler.NewHTTPHandler(runtimeLog, obs))
+	registry.Register("shell", handler.NewShellHandler())
+	registry.Register("http", handler.NewHTTPHandler())
 
 	httpServer := server.NewServer(
 		cfg.Server,
@@ -81,14 +84,15 @@ func NewApp(ctx context.Context) (*App, error) {
 	httpServer.Router().RegisterRoutes(tasksModule.Routes)
 
 	application := &App{
-		logBundle: logBundle,
-		logger:    runtimeLog,
-		server:    httpServer,
-		worker:    workers.NewWorker(runtimeLog, jobs, registry, obs, cfg.App.WorkerLimit),
-		syncLoop:  loops.NewSyncLoop(cfg.App.SyncLoop, cfg.App.LockTimeout, tasksModule.Service, heap, runtimeLog),
-		scheduler: loops.NewSchedulerLoop(heap, runtimeLog, jobs, tasksModule.Service),
-		observer:  obs,
-		pool:      db,
+		logBundle:    logBundle,
+		logger:       runtimeLog,
+		server:       httpServer,
+		worker:       workers.NewWorker(runtimeLog, jobs, registry, obs, cfg.App.WorkerLimit, cfg.App.ShutdownGrace),
+		syncLoop:     loops.NewSyncLoop(cfg.App.SyncLoop, cfg.App.LockTimeout, tasksModule.Service, heap, runtimeLog),
+		scheduler:    loops.NewSchedulerLoop(heap, runtimeLog, jobs, tasksModule.Service),
+		observer:     obs,
+		pool:         db,
+		closeTimeout: cfg.Server.ShutdownTimeout + cfg.App.ShutdownGrace + 5*time.Second,
 	}
 	ok = true
 	return application, nil

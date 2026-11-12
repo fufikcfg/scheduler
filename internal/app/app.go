@@ -15,15 +15,16 @@ import (
 )
 
 type App struct {
-	logBundle *logger.Bundle
-	logger    *logger.Logger
-	server    *server.Server
-	worker    *workers.Worker
-	syncLoop  *loops.SyncLoop
-	scheduler *loops.SchedulerLoop
-	observer  *loops.Observer
-	pool      pool.Pool
-	started   atomic.Bool
+	logBundle    *logger.Bundle
+	logger       *logger.Logger
+	server       *server.Server
+	worker       *workers.Worker
+	syncLoop     *loops.SyncLoop
+	scheduler    *loops.SchedulerLoop
+	observer     *loops.Observer
+	pool         pool.Pool
+	closeTimeout time.Duration
+	started      atomic.Bool
 }
 
 func (a *App) Run(ctx context.Context) error {
@@ -38,7 +39,7 @@ func (a *App) Run(ctx context.Context) error {
 }
 
 func (a *App) Close() {
-	fmt.Fprintln(os.Stderr, "stopping application")
+	_, _ = fmt.Fprintln(os.Stderr, "stopping application")
 
 	done := make(chan struct{})
 	go func() {
@@ -67,7 +68,7 @@ func (a *App) Close() {
 
 	select {
 	case <-done:
-	case <-time.After(closeTimeout):
-		fmt.Fprintf(os.Stderr, "graceful stop timed out after %s\n", closeTimeout)
+	case <-time.After(a.closeTimeout):
+		_, _ = fmt.Fprintf(os.Stderr, "graceful stop timed out after %s\n", a.closeTimeout)
 	}
 }

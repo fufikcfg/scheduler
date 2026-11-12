@@ -9,18 +9,19 @@ import (
 )
 
 var allowedUpdateFields = map[string]struct{}{
-	"name":         {},
-	"enabled":      {},
-	"type":         {},
-	"config":       {},
-	"status_id":    {},
-	"interval_sec": {},
-	"next_run_at":  {},
-	"last_run_at":  {},
-	"last_error":   {},
-	"updated_at":   {},
-	"locked_by":    {},
-	"locked_at":    {},
+	"name":           {},
+	"enabled":        {},
+	"type":           {},
+	"config":         {},
+	"status_id":      {},
+	"last_status_id": {},
+	"interval_sec":   {},
+	"next_run_at":    {},
+	"last_run_at":    {},
+	"last_error":     {},
+	"updated_at":     {},
+	"locked_by":      {},
+	"locked_at":      {},
 }
 
 func (r *TasksRepository) UpdateTask(ctx context.Context, taskID int64, fields map[string]any) error {

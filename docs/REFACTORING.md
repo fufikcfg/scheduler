@@ -4,7 +4,7 @@
 
 Приоритеты: **P0** — ломает работу или безопасность; **P1** — архитектурный долг; **P2** — качество кода. Все P0 из ревью закрыты. Ниже — что сделано и что ещё открыто.
 
-В `/tests` уже есть проверки чистых функций (`make test`). Этап 4 (исполнители и события) без интеграционного сценария «create → run → finished» рискован: его лучше не начинать, пока такой страховки нет. Учебный порядок поверх этого долга — [IDEAS.md](IDEAS.md).
+В `/tests` уже есть проверки чистых функций (`make test`) и хореография воркера (`tests/workers`). Поведенческие проблемы (§2) закрыты, включая ядро «исполнители и события»; интеграционный сценарий «create → run → finished» с живой БД всё ещё нужен как страховка для этапов 5+ (репозиторий, интерфейсы). Учебный порядок поверх этого долга — [IDEAS.md](IDEAS.md).
 
 ---
 
@@ -23,59 +23,20 @@
 
 ---
 
-## 2. Поведенческие проблемы (P1)
+## 2. Поведенческие проблемы (P1) — закрыты
 
-### 2.1 Исполнители задач сами отправляют события жизненного цикла
+| # | Было | Как закрыто |
+|---|---|---|
+| 2.1 | Исполнители сами отправляли события жизненного цикла (`Before`/`Execute`/`After` + `data map`) | Интерфейс сужен до `Executor{ValidateConfig, Execute(ctx, task) (Result, error)}`; `Result{Output, Meta}`. Воркер единолично шлёт `task_started` → `Execute` → `task_finished`/`task_failed`/`task_interrupted` и логирует вывод. `Before`/`After`, `TaskExecution`, `Observer` и `Logger` у исполнителей убраны; дубль `HTTPHandler.fail`/`notifyFailed` исчез. Зависимость `handler → loops` снята, воркер зависит от `events.Sink` |
+| 2.2 | Остановка процесса помечала выполняющиеся задачи `FAILED` | `APP_SHUTDOWN_GRACE` (default `30s`): задача работает с неотменённым контекстом, отмена — только после grace. Отмена по shutdown отличается от настоящей ошибки (`execCtx.Err()`), прерванные задачи уходят в `task_interrupted` → `ReleaseClaimToPending` (`PENDING`, `next_run_at = now`). `closeTimeout` в `App` теперь производная от `APP_SERVER_HTTP_TIMEOUT + APP_SHUTDOWN_GRACE + 5s` |
+| 2.3 | Несогласованные `enabled`/`status` у завершённых одноразовых | Зафиксирован инвариант `enabled=false` ⇔ `status=DISABLED`; последний результат — в новом поле `last_status_id` (миграция `20261112100000_add_last_status.sql`, в DTO — `lastStatus`). Завершение — одна SQL-строка `CompleteTask`: `next_run_at = now + interval_sec` считается в SQL из колонки (заодно из событий убран `interval_sec`). Фильтр `status=SUCCESS/FAILED` мапится на `last_status_id` — старые клиенты не ломаются, `status=DISABLED` теперь находит выключенные одноразовые |
+| 2.4 | `APP_API_MAX_LIMIT` не ограничивал запрос без `limit` | Default: `APP_API_MAX_LIMIT`, если задан, иначе `100`; явный `limit` сверх потолка → `400`, как раньше |
+| 2.5 | Детали бизнес-валидации не доходили до клиента | `validateTask` собирает `[]apperr.FieldError`; исполнители возвращают `apperr.NewValidationError` с именами полей (`config.url`, `config.command`, …); неизвестный `type` — `FieldError{Name: "type"}`. Клиент получает `fields` в ответе `400` |
+| 2.6 | `config` на вход — объект, на выход — строка | `TaskDTOResponse.Config json.RawMessage` — объект в ответе. Колонка в БД осталась `VARCHAR` (перевод в `JSONB` — открытый §7.2). Breaking change зафиксирован в changelog |
+| 2.7 | `SyncLoop` логировал Info каждый проход | `no tasks ready for worker` и `found tasks to process` переведены на Debug |
+| 2.8 | Задача с удалённым типом «залипала» | `handler not found` → событие `task_unsupported` → `MarkAsUnsupported` (`DISABLED` + `last_error`), повтор не планируется |
 
-- **Где:** `internal/tasks/handler/e_shell.go`, `e_http.go` — `Before` шлёт `task_started`, `Execute` шлёт `task_failed`, `After` шлёт `task_finished`; `internal/workers/common.go` тоже шлёт `task_failed` в трёх местах.
-- **Почему важно:** протокол «кто и когда шлёт событие» размазан по 3 файлам и держится на соглашении «Execute возвращает `err == nil` даже при ошибке». Добавление нового типа требует повторить всю хореографию (см. `TASK_TYPES.md`, «Как добавить новый тип»). В `e_http.go` `defer Body.Close()` при ошибке закрытия шлёт второе `task_failed` **после** возможного `task_finished`. Дублирование: `HTTPHandler.fail` и `Worker.notifyFailed` — одно и то же.
-- **Что сделать:** сузить интерфейс исполнителя до
-  ```go
-  type Executor interface {
-      ValidateConfig(raw *string) error
-      Execute(ctx context.Context, task domain.Task) (Result, error)
-  }
-  type Result struct { Output string; Meta map[string]any }
-  ```
-  Воркер единолично: шлёт `started` → вызывает `Execute` → по результату шлёт `finished`/`failed` → логирует вывод. `Before/After` и `data map[string]any` убрать. Исполнителям больше не нужен `Observer` и `Logger`.
-
-### 2.2 Остановка процесса помечает выполняющиеся задачи как `FAILED`
-
-- **Где:** `workers/common.go`: `Execute(ctx, …)` получает отменяемый контекст; `exec.CommandContext` убивает процесс → `exit error: signal: killed` → `MarkAsFailed` → `next_run_at = now + interval`.
-- **Почему важно:** плановый рестарт оставляет в `last_error` ложные ошибки, а задача «пропускает» запуск. Для `pg_dump` на 10 минут это потеря бэкапа.
-- **Что сделать:** при остановке давать задачам grace-период (`APP_SHUTDOWN_GRACE`, например 30 с) с неотменённым контекстом, и только потом отменять. Прерванные по отмене задачи помечать не `FAILED`, а возвращать в `PENDING` с `next_run_at = now` (через `ReleaseClaim`), чтобы они выполнились сразу после старта. Отличать `ctx.Err() != nil` от настоящей ошибки.
-
-### 2.3 Несогласованные конечные состояния `enabled`/`status`
-
-- **Где:** `service/mark_task.go` `MarkAsFinished`: одноразовая задача → `enabled=false`, `status=SUCCESS`; `MarkAsDisabled` → `enabled=false`, `status=DISABLED`; `disable` во время выполнения → по завершении `enabled=false`, `status=SUCCESS/FAILED`.
-- **Почему важно:** `GET /tasks?status=DISABLED` не находит выключенные одноразовые; `enabled` и `status` несут частично дублирующую информацию и расходятся.
-- **Что сделать:** либо убрать `enabled` и выразить всё статусом, либо зафиксировать инвариант «`enabled=false` ⇔ `status=DISABLED`» и проверять его в одном месте (сервис), а «последний результат» хранить отдельным полем `last_status`.
-
-### 2.4 `APP_API_MAX_LIMIT` не ограничивает запрос без `limit`
-
-- **Где:** `tasks/transport/http/list_tasks.go` `parsePagination`: `limit = 0` → без `LIMIT`. Потолок применяется только к явно переданному `limit`.
-- **Что сделать:** при заданном `APP_API_MAX_LIMIT` подставлять его как default, когда `limit` не передан. Либо всегда иметь default (например 100) и максимум.
-
-### 2.5 Детали бизнес-валидации не доходят до клиента
-
-- **Где:** `service/create_task.go` `validateTask` оборачивает текст в `fmt.Errorf("%w: %s", apperr.ErrInvalidArgument, …)`; `response.mapError` для `ErrInvalidArgument` возвращает `description: "invalid argument"`, `fields: []`.
-- **Почему важно:** клиент получает 400 без объяснения, что именно не так с `config` (`http config.url must be an absolute http(s) URL` видно только в логе).
-- **Что сделать:** в сервисе возвращать `apperr.NewValidationError(FieldError{Name: "config", Message: …})`; исполнители — возвращать типизированную ошибку с именем поля.
-
-### 2.6 `config` на вход — объект, на выход — строка
-
-- **Где:** `CreateTaskRequest.Config json.RawMessage` → `*string` в БД → `TaskDTOResponse.Config *string` (`tasks/transport/http/common.go`).
-- **Что сделать:** `Config json.RawMessage` в DTO ответа (поле `VARCHAR` в БД можно оставить или перевести в `JSONB` — тогда и валидность JSON будет проверять база). Это breaking change для клиентов API — зафиксировать в changelog.
-
-### 2.7 `SyncLoop` логирует на уровне Info каждый проход
-
-- **Где:** `loops/sync.go`: `no tasks ready for worker`, `found tasks to process`.
-- **Что сделать:** `Debug`. На `APP_SYNC_LOOP=30s` это ~3000 бесполезных строк в сутки.
-
-### 2.8 Задача с удалённым типом «залипает»
-
-- **Где:** `workers/common.go` → `GetHandler` fails → `notifyFailed` → `next_run_at = now + interval` → через интервал снова. Валидация при `PUT` не даст поменять `type` на несуществующий, но если тип убрать из кода — задачи в БД останутся.
-- **Что сделать:** при `handler not found` выключать задачу (`MarkAsDisabled` с `last_error`), а не планировать повтор.
+Хореография воркера покрыта `tests/workers` (success/failed/unsupported/interrupted + «ошибка до истечения grace — не interrupted»).
 
 ---
 
@@ -122,16 +83,15 @@ tasks/service ──► repository.ListFilter      (тип фильтра объ
 
 `config.ResolveAppDir()` — cwd, затем каталог бинарника, затем его родитель. `.env`, `settings.xml` и `LOGGER_PATH` считаются от этого каталога. `internal/dotenv` остался парсером `.env` и по-прежнему не перезаписывает уже заданные переменные.
 
-### 3.5 События на `map[string]any`
+### 3.5 События на `map[string]any` — частично закрыто
 
-- **Где:** `events.Event.Data map[string]any`; чтение через type assertion: `event.Data["interval_sec"].(int64)` в `obshandlers/task_finished.go` и `task_failed.go`; `worker_id` уходит в `Before` тем же словарём.
-- **Что сделать:** типизированные события:
+- **Сделано:** `interval_sec` из событий убран — `next_run_at` считается в SQL (`CompleteTask`: `next_run_at = $now + interval_sec`); расхождения при смене интервала во время выполнения больше нет. События шлёт только воркер, поэтому choreography-расхождений нет.
+- **Осталось:** `events.Event.Data map[string]any` ещё на месте (`worker_id`, `error` читаются через type assertion). Типизированные события:
   ```go
   type TaskStarted  struct { TaskID int64; WorkerID int }
   type TaskFinished struct { TaskID int64; Output string }
   type TaskFailed   struct { TaskID int64; Err error }
   ```
-  и `interval_sec` не передавать вовсе — считать `next_run_at` в SQL из текущего значения колонки: `next_run_at = $now + interval_sec`. Это убирает и второй `GetTask` в `TaskFinishedHandler` / `TaskFailedHandler`, и расхождение, когда интервал поменяли во время выполнения.
 
 ### 3.6 Обновления через `map[string]any` с именами колонок
 
@@ -167,7 +127,7 @@ tasks/service ──► repository.ListFilter      (тип фильтра объ
 | 4.6 | `shell`-задачи = удалённое выполнение команд для любого с токеном | `handler/e_shell.go` | Минимум — задокументировано в `TASK_TYPES.md`; лучше флаг `APP_ALLOW_SHELL_TASKS` и/или allowlist исполняемых файлов. CHECKLIST #17. |
 | 4.7 | Request-ID в контексте под строковым ключом | `middleware/common.go`: `context.WithValue(ctx, RequestIDHeader, …)` | Типизированный ключ в `ctxkey` (staticcheck SA1029). Логгер уже кладётся через `ctxkey.Logger`. |
 | 4.8 | Логирование репозитория через `logger.FromContext` | `repository/pg/list_tasks.go`, `get_tasks_due_within.go` | В контексте SyncLoop логгера нет — вызов no-op. Убрать логирование из репозитория; ошибки и так возвращаются. |
-| 4.9 | Ошибки `Before`/`Execute` в воркере — одно и то же `task_failed` с разным источником; `defer Body.Close()` шлёт событие | `workers`, `e_http.go` | Решается §2.1. |
+| 4.9 | Ошибки `Before`/`Execute` в воркере — одно и то же `task_failed` с разным источником; `defer Body.Close()` шлёт событие | `workers`, `e_http.go` | **Сделано** в §2.1: события шлёт только воркер, ровно одно на исход. |
 
 ---
 
@@ -330,24 +290,24 @@ migrations/      только DDL; seed отдельно                        
 
 | Этап | Содержание | Пункты | Риск | Оценка |
 |---|---|---|---|---|
-| **0. Страховка** | Тесты на чистые функции (§8) — часть уже в `tests/`, см. [IDEAS.md](IDEAS.md). Дальше `golangci-lint` и CI. Интеграционный сценарий с базой всё ещё нужен до этапа 4 | §8, §9 | нет | 1–2 д |
+| **0. Страховка** | Тесты на чистые функции (§8) — часть уже в `tests/`, см. [IDEAS.md](IDEAS.md); хореография воркера — `tests/workers`. Дальше `golangci-lint` и CI. Интеграционный сценарий с базой всё ещё нужен до этапа 5 | §8, §9 | нет | 1–2 д |
 | **2. Чистка** | Удалить мёртвый код (§5.1); переименования пакетов (§5.2) — чисто механически | §5.1, §5.2 | низкий, большой diff | 0.5–1 д |
 | **3. Конфигурация** | Пакет `config`, одна загрузка, типизированные duration, `ResolveAppDir`, приоритет env > `.env` > xml | §3.3, §3.4 | — | сделано |
-| **4. Исполнители и события** | Узкий `Executor`; воркер владеет жизненным циклом; типизированные события; `next_run_at` считается в SQL; объединить finished/failed-обработчики | §2.1, §3.1, §3.5, §4.9, §5.3 | **высокий**: меняется ядро; после этапа 0 и с интеграционным тестом «create → run → finished» | 2–3 д |
-| **5. Репозиторий и сервис** | Явные методы вместо `map[string]any`; `ctx` в `CreateTask`; `ListFilter` в домен; интерфейсы для `SyncLoop`/`obshandlers`; инвариант `enabled`/`status` | §2.3, §3.6, §3.7, §3.1 | средний | 1–2 д |
-| **6. App lifecycle** | `NewApp` без горутин и `Run/Close` уже есть. Осталось: grace-период остановки; прерванные задачи → `PENDING` | §2.2 | средний | 1 д |
-| **7. API** | `/health`, `/ready`; `config` как объект в ответе; детали валидации в `fields`; `APP_API_MAX_LIMIT` как default; `DELETE → 204`; OpenAPI | §2.4, §2.5, §2.6, §6 | средний: breaking changes — версионировать (`/api/v2`) или объявить в changelog | 1–2 д |
+| **4. Исполнители и события** | Узкий `Executor`; воркер владеет жизненным циклом; `next_run_at` считается в SQL; finished/failed-обработчики объединены через `enqueueAfterComplete` | §2.1, §4.9, часть §3.5, §5.3 | — | **сделано** (плюс тесты `tests/workers`); открытый остаток — типизированные события вместо `map[string]any` |
+| **5. Репозиторий и сервис** | Явные методы вместо `map[string]any` (`CompleteTask` и `ReleaseClaimToPending` уже такие); `ctx` в `CreateTask`; `ListFilter` в домен; интерфейсы для `SyncLoop`/`obshandlers`. Инвариант `enabled`/`status` закрыт в §2.3 | §3.6, §3.7, §3.1 | средний | 1–2 д |
+| **6. App lifecycle** | `NewApp` без горутин и `Run/Close` уже есть; grace-период остановки и прерванные задачи → `PENDING` сделаны в §2.2 | §2.2 | — | **сделано** |
+| **7. API** | `/health`, `/ready`; `DELETE → 204`; OpenAPI. `config` как объект, детали валидации в `fields`, `APP_API_MAX_LIMIT` как default — сделаны в §2.4–2.6, breaking changes объявлены в changelog | §6, §2.4–2.6 (закрыты) | средний | 1–2 д |
 | **8. Надёжность** | Retention логов, лимит вывода shell, CIDR в allowlist, `DB_SSLMODE`, backoff в планировщике, `DisallowUnknownFields` на теле API | §4.1–4.5, §4.3, §5.5 | низкий | 1–2 д |
 | **9. БД и инструменты** | `JSONB`, `CHECK`-ограничения, `anchor_at`, Dockerfile, единый build-скрипт, правка `DEPLOYMENT.md` | §7.2–7.5, §9 | средний: миграция данных | 1–2 д |
 
-Итого ~8–13 дней после закрытых §3.2–3.4. Этап 2 можно делать в любой момент; 4 — ключевой и самый рискованный, его стоит делать после 0 и 2; 5–6 опираются на 4. `/health` (§6.1) больше не ждёт правки роутера и может войти в этап 7 отдельно.
+Итого ~6–10 дней после закрытых §3.2–3.4 и §2. Этап 2 можно делать в любой момент; этапы 4 и 6 закрыты; 5 опирается на 4. `/health` (§6.1) больше не ждёт правки роутера и может войти в этап 7 отдельно.
 
 ---
 
 ## 12. Что трогать не стоит
 
 - **Алгоритм планирования** (heap + in-flight + claim в БД + `ShouldAdopt`) — логически корректен, хорошо прокомментирован, покрывает гонки между SyncLoop и завершением задачи. Менять только структуру (§3.8), не семантику.
-- **Порядок graceful stop** — правильный (источники → очередь → воркеры → события → БД). Добавить только grace-период (§2.2).
+- **Порядок graceful stop** — правильный (источники → очередь → воркеры → события → БД); grace-период для задач добавлен в §2.2.
 - **Envelope ответов, `apperr` → HTTP-коды, `fields=`** — рабочая основа, расширять, не переписывать.
 - **Формат логов `inline`** — если его уже читают внешние системы, менять только с версионированием.
 - **Два потока логов (api/runtime)** — удобное разделение, оставить.

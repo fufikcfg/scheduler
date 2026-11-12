@@ -12,30 +12,43 @@ import (
 )
 
 type TaskDTOResponse struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Enabled     bool    `json:"enabled"`
-	Type        string  `json:"type"`
-	Config      *string `json:"config"`
-	Status      string  `json:"status"`
-	IntervalSec int64   `json:"intervalSec"`
-	NextRunAt   int64   `json:"nextRunAt"`
-	LastRunAt   *int64  `json:"lastRunAt"`
-	LastError   *string `json:"lastError"`
-	LockedBy    *string `json:"lockedBy"`
-	LockedAt    *int64  `json:"lockedAt"`
-	UpdatedAt   int64   `json:"updatedAt"`
-	CreatedAt   int64   `json:"createdAt"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Enabled     bool            `json:"enabled"`
+	Type        string          `json:"type"`
+	Config      json.RawMessage `json:"config"`
+	Status      string          `json:"status"`
+	LastStatus  *string         `json:"lastStatus"`
+	IntervalSec int64           `json:"intervalSec"`
+	NextRunAt   int64           `json:"nextRunAt"`
+	LastRunAt   *int64          `json:"lastRunAt"`
+	LastError   *string         `json:"lastError"`
+	LockedBy    *string         `json:"lockedBy"`
+	LockedAt    *int64          `json:"lockedAt"`
+	UpdatedAt   int64           `json:"updatedAt"`
+	CreatedAt   int64           `json:"createdAt"`
 }
 
 func TaskDTOFromDomain(task domain.Task) TaskDTOResponse {
+	var config json.RawMessage
+	if task.Config != nil {
+		config = json.RawMessage(*task.Config)
+	}
+
+	var lastStatus *string
+	if task.LastStatusID != nil {
+		name := statuses.StatusID(*task.LastStatusID).String()
+		lastStatus = &name
+	}
+
 	return TaskDTOResponse{
 		ID:          strconv.FormatInt(task.ID, 10),
 		Name:        task.Name,
 		Enabled:     task.Enabled,
 		Type:        task.Type,
-		Config:      task.Config,
+		Config:      config,
 		Status:      statuses.StatusID(task.StatusID).String(),
+		LastStatus:  lastStatus,
 		IntervalSec: task.IntervalSec,
 		NextRunAt:   task.NextRunAt,
 		LastRunAt:   task.LastRunAt,

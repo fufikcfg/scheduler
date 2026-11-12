@@ -51,7 +51,11 @@ func (h *TasksHandler) ListTasks(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		statusID := int64(status)
-		filter.StatusID = &statusID
+		if status == statuses.StatusSuccess || status == statuses.StatusFailed {
+			filter.LastStatusID = &statusID
+		} else {
+			filter.StatusID = &statusID
+		}
 	}
 
 	limit, offset, err := h.parsePagination(query.Get("limit"), query.Get("offset"))
@@ -87,7 +91,10 @@ func (h *TasksHandler) ListTasks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TasksHandler) parsePagination(limitRaw, offsetRaw string) (int, int, error) {
-	limit := 0 // 0 = без LIMIT (все записи)
+	limit := h.apiConfig.MaxLimit
+	if limit <= 0 {
+		limit = 100
+	}
 	if strings.TrimSpace(limitRaw) != "" {
 		parsed, err := strconv.Atoi(limitRaw)
 		if err != nil {

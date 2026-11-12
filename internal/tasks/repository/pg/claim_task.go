@@ -17,7 +17,7 @@ func (r *TasksRepository) ClaimTask(ctx context.Context, taskID int64, lockedBy 
 		WHERE id = $5
 		  AND enabled = TRUE
 		  AND locked_by IS NULL
-		  AND status_id IN ($6, $7, $8)
+		  AND status_id = $6
 	`
 
 	opCtx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
@@ -32,8 +32,6 @@ func (r *TasksRepository) ClaimTask(ctx context.Context, taskID int64, lockedBy 
 		now,
 		taskID,
 		int64(statuses.StatusPending),
-		int64(statuses.StatusSuccess),
-		int64(statuses.StatusFailed),
 	)
 	if err != nil {
 		return false, fmt.Errorf("failed to claim task: %w", err)

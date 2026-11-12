@@ -2,12 +2,11 @@ package workers
 
 import (
 	"context"
-	"fmt"
 	"sync"
+	"time"
 
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
-	"github.com/fufikcfg/scheduler/internal/loops"
 	"github.com/fufikcfg/scheduler/internal/statuses"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 	"github.com/fufikcfg/scheduler/internal/tasks/handler"
@@ -18,8 +17,9 @@ type Worker struct {
 	logger   *logger.Logger
 	jobs     chan *domain.Task
 	registry *handler.Registry
-	observer *loops.Observer
+	sink     events.Sink
 	limit    int
+	grace    time.Duration
 	wg       sync.WaitGroup
 }
 
@@ -27,15 +27,17 @@ func NewWorker(
 	logger *logger.Logger,
 	jobs chan *domain.Task,
 	registry *handler.Registry,
-	observer *loops.Observer,
+	sink events.Sink,
 	limit int,
+	grace time.Duration,
 ) *Worker {
 	return &Worker{
 		logger:   logger,
 		jobs:     jobs,
 		registry: registry,
-		observer: observer,
+		sink:     sink,
 		limit:    limit,
+		grace:    grace,
 	}
 }
 
@@ -63,80 +65,116 @@ func (w *Worker) run(ctx context.Context, id int) {
 }
 
 func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID int) {
-	taskHandler, err := w.registry.GetHandler(task.Type)
+	executor, err := w.registry.GetHandler(task.Type)
 	if err != nil {
-		w.logger.Error("failed to get handler",
+		w.logger.Error("no executor for task type, disabling task",
 			zap.Int64("task_id", task.ID),
 			zap.String("task_type", task.Type),
 			zap.Error(err),
 		)
-		w.notifyFailed(task, err)
+		w.sink.Send(events.NewEvent(
+			events.EventTaskUnsupported,
+			task.ID,
+			statuses.StatusDisabled,
+			map[string]any{"error": err},
+		))
 		return
 	}
 
-	data := make(map[string]any)
-	data["worker_id"] = workerID
+	w.sink.Send(events.NewEvent(
+		events.EventTaskStarted,
+		task.ID,
+		statuses.StatusRunning,
+		map[string]any{"worker_id": workerID},
+	))
 
-	finalizeCtx := context.WithoutCancel(ctx)
+	execCtx, cancel := context.WithCancel(context.Background())
+	watched := make(chan struct{})
+	go w.cancelAfterGrace(ctx, execCtx, cancel, watched)
 
-	w.logger.Debug("executing before hook", zap.Int64("task_id", task.ID))
-	if err := taskHandler.Before(finalizeCtx, task, data); err != nil {
-		w.logger.Error("Before hook failed",
+	result, execErr := executor.Execute(execCtx, *task)
+	interrupted := execCtx.Err() == context.Canceled && ctx.Err() != nil
+	cancel()
+	<-watched
+
+	switch {
+	case interrupted:
+		// Прервано остановкой процесса: это не ошибка задачи.
+		// Обработчик вернёт задачу в PENDING с next_run_at = now.
+		w.logger.Warn("task interrupted by shutdown, will run after restart",
 			zap.Int64("task_id", task.ID),
-			zap.Error(err),
+			zap.String("task_name", task.Name),
 		)
-		w.notifyFailed(task, err)
-		return
-	}
-
-	w.logger.Debug("executing main task", zap.Int64("task_id", task.ID))
-	result, err := taskHandler.Execute(ctx, task, data)
-	if err != nil || result == nil {
-		w.logger.Error("execute failed",
-			zap.Int64("task_id", task.ID),
-			zap.Error(err),
-		)
-		if err == nil {
-			err = fmt.Errorf("task handler returned no result")
-		}
-		result = handler.NewFailedExecution(err)
-		w.notifyFailed(task, err)
-	}
-
-	w.logger.Debug("executing after hook", zap.Int64("task_id", task.ID))
-	if err := taskHandler.After(finalizeCtx, task, result, data); err != nil {
-		w.logger.Error("after hook failed",
-			zap.Int64("task_id", task.ID),
-			zap.Error(err),
-		)
-	}
-
-	if result.OK() {
-		w.logger.Info("task executed successfully",
-			zap.Int64("task_id", task.ID),
-			zap.String("task_type", task.Type),
-			zap.String("status", result.Status.String()),
-		)
-	} else {
+		w.sink.Send(events.NewEvent(
+			events.EventTaskInterrupted,
+			task.ID,
+			statuses.StatusPending,
+			nil,
+		))
+	case execErr != nil:
 		w.logger.Error("task execution failed",
 			zap.Int64("task_id", task.ID),
 			zap.String("task_type", task.Type),
-			zap.String("status", result.Status.String()),
-			zap.Error(result.Error),
+			zap.Error(execErr),
 		)
+		w.logResult(task, result)
+		w.sink.Send(events.NewEvent(
+			events.EventTaskFailed,
+			task.ID,
+			statuses.StatusFailed,
+			map[string]any{"error": execErr},
+		))
+	default:
+		w.logger.Info("task executed successfully",
+			zap.Int64("task_id", task.ID),
+			zap.String("task_type", task.Type),
+		)
+		w.logResult(task, result)
+		w.sink.Send(events.NewEvent(
+			events.EventTaskFinished,
+			task.ID,
+			statuses.StatusSuccess,
+			nil,
+		))
 	}
 }
 
-func (w *Worker) notifyFailed(task *domain.Task, err error) {
-	w.observer.Send(events.NewEvent(
-		events.EventTaskFailed,
-		task.ID,
-		statuses.StatusFailed,
-		map[string]any{
-			"error":        err,
-			"interval_sec": task.IntervalSec,
-		},
-	))
+func (w *Worker) cancelAfterGrace(
+	ctx context.Context,
+	execCtx context.Context,
+	cancel context.CancelFunc,
+	watched chan<- struct{},
+) {
+	defer close(watched)
+	select {
+	case <-execCtx.Done():
+		return
+	case <-ctx.Done():
+	}
+	timer := time.NewTimer(w.grace)
+	defer timer.Stop()
+	select {
+	case <-execCtx.Done():
+	case <-timer.C:
+		cancel()
+	}
+}
+
+func (w *Worker) logResult(task *domain.Task, result handler.Result) {
+	fields := make([]zap.Field, 0, len(result.Meta)+3)
+	fields = append(fields,
+		zap.Int64("task_id", task.ID),
+		zap.String("task_name", task.Name),
+	)
+	for key, value := range result.Meta {
+		fields = append(fields, zap.Any(key, value))
+	}
+	if result.Output != "" {
+		fields = append(fields, zap.String("output", result.Output))
+	}
+	if len(fields) > 2 {
+		w.logger.Info("task output", fields...)
+	}
 }
 
 func (w *Worker) Stop() {

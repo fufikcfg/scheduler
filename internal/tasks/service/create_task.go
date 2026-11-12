@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -37,17 +38,44 @@ func (s *TasksService) CreateTask(task domain.Task) (domain.Task, bool, error) {
 }
 
 func (s *TasksService) validateTask(task domain.Task) error {
+	var fields []apperr.FieldError
+
 	if strings.TrimSpace(task.Name) == "" {
-		return fmt.Errorf("%w: name is required", apperr.ErrInvalidArgument)
+		fields = append(fields, apperr.FieldError{
+			Name:    "name",
+			Message: "name is required",
+		})
 	}
 	if strings.TrimSpace(task.Type) == "" {
-		return fmt.Errorf("%w: type is required", apperr.ErrInvalidArgument)
+		fields = append(fields, apperr.FieldError{
+			Name:    "type",
+			Message: "type is required",
+		})
 	}
 	if task.IntervalSec < 0 {
-		return fmt.Errorf("%w: interval_sec must be >= 0", apperr.ErrInvalidArgument)
+		fields = append(fields, apperr.FieldError{
+			Name:    "intervalSec",
+			Message: "intervalSec must be >= 0",
+		})
 	}
-	if err := s.handlers.ValidateConfig(task.Type, task.Config); err != nil {
-		return fmt.Errorf("%w: %s", apperr.ErrInvalidArgument, err.Error())
+
+	if len(fields) == 0 {
+		// Конфиг валидируем, только когда известен тип.
+		if err := s.handlers.ValidateConfig(task.Type, task.Config); err != nil {
+			var ve *apperr.ValidationError
+			if errors.As(err, &ve) {
+				fields = append(fields, ve.Fields...)
+			} else {
+				fields = append(fields, apperr.FieldError{
+					Name:    "config",
+					Message: err.Error(),
+				})
+			}
+		}
+	}
+
+	if len(fields) > 0 {
+		return apperr.NewValidationError(fields...)
 	}
 	return nil
 }

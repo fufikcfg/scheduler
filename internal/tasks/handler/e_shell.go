@@ -6,12 +6,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/fufikcfg/scheduler/internal/loops"
-	"go.uber.org/zap"
-
-	"github.com/fufikcfg/scheduler/internal/events"
-	"github.com/fufikcfg/scheduler/internal/logger"
-	"github.com/fufikcfg/scheduler/internal/statuses"
+	"github.com/fufikcfg/scheduler/internal/apperr"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
@@ -22,65 +17,45 @@ type ShellConfig struct {
 	Timeout int      `json:"timeout_seconds,omitempty"`
 }
 
-type ShellHandler struct {
-	logger   *logger.Logger
-	observer *loops.Observer
-}
+type ShellHandler struct{}
 
-func NewShellHandler(log *logger.Logger, obs *loops.Observer) *ShellHandler {
-	return &ShellHandler{
-		logger:   log,
-		observer: obs,
-	}
+func NewShellHandler() *ShellHandler {
+	return &ShellHandler{}
 }
 
 func (h *ShellHandler) ValidateConfig(config *string) error {
-	cfg, err := parseShellConfig(config)
-	if err != nil {
-		return err
-	}
-	if cfg.Command == "" {
-		return fmt.Errorf("shell config.command is required")
-	}
-	if cfg.Timeout < 0 {
-		return fmt.Errorf("shell config.timeout_seconds must be >= 0")
-	}
-	return nil
+	_, err := parseShellConfig(config)
+	return err
 }
 
 func parseShellConfig(config *string) (ShellConfig, error) {
 	var cfg ShellConfig
 	if err := decodeJSONConfig(config, &cfg); err != nil {
-		return ShellConfig{}, fmt.Errorf("shell %w", err)
+		return ShellConfig{}, apperr.NewValidationError(apperr.FieldError{
+			Name:    "config",
+			Message: fmt.Sprintf("shell %s", err.Error()),
+		})
+	}
+	if cfg.Command == "" {
+		return ShellConfig{}, apperr.NewValidationError(apperr.FieldError{
+			Name:    "config.command",
+			Message: "shell config.command is required",
+		})
+	}
+	if cfg.Timeout < 0 {
+		return ShellConfig{}, apperr.NewValidationError(apperr.FieldError{
+			Name:    "config.timeout_seconds",
+			Message: "shell config.timeout_seconds must be >= 0",
+		})
 	}
 	return cfg, nil
 }
 
-func (h *ShellHandler) Before(ctx context.Context, task *domain.Task, data map[string]any) error {
+func (h *ShellHandler) Execute(ctx context.Context, task domain.Task) (Result, error) {
 	cfg, err := parseShellConfig(task.Config)
 	if err != nil {
-		return fmt.Errorf("task %d: %w", task.ID, err)
+		return Result{}, fmt.Errorf("task %d: %w", task.ID, err)
 	}
-	if cfg.Command == "" {
-		return fmt.Errorf("task %d: command is empty", task.ID)
-	}
-
-	data["config"] = &cfg
-
-	h.observer.Send(events.NewEvent(
-		events.EventTaskStarted,
-		task.ID,
-		statuses.StatusRunning,
-		map[string]any{
-			"worker_id": data["worker_id"],
-		},
-	))
-
-	return nil
-}
-
-func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[string]any) (*TaskExecution, error) {
-	cfg := data["config"].(*ShellConfig)
 
 	timeout := 30 * time.Second
 	if cfg.Timeout > 0 {
@@ -99,44 +74,13 @@ func (h *ShellHandler) Execute(ctx context.Context, task *domain.Task, data map[
 	output, err := cmd.CombinedOutput()
 	duration := time.Since(start)
 
-	data["output"] = string(output)
+	result := Result{
+		Output: string(output),
+		Meta:   map[string]any{"duration": duration.String()},
+	}
 
 	if err != nil {
-		execErr := fmt.Errorf("exit error: %w", err)
-		h.observer.Send(events.NewEvent(
-			events.EventTaskFailed,
-			task.ID,
-			statuses.StatusFailed,
-			map[string]any{
-				"error":        execErr,
-				"interval_sec": task.IntervalSec,
-			},
-		))
-
-		return NewFailedExecution(execErr), nil
+		return result, fmt.Errorf("exit error: %w", err)
 	}
-
-	return NewSuccessExecution(map[string]any{"duration": duration.String()}), nil
-}
-
-func (h *ShellHandler) After(ctx context.Context, task *domain.Task, result *TaskExecution, data map[string]any) error {
-	if out, ok := data["output"].(string); ok && out != "" {
-		h.logger.Info("shell task output",
-			zap.Int64("task_id", task.ID),
-			zap.String("output", out),
-		)
-	}
-
-	if result.OK() {
-		h.observer.Send(events.NewEvent(
-			events.EventTaskFinished,
-			task.ID,
-			statuses.StatusSuccess,
-			map[string]any{
-				"interval_sec": task.IntervalSec,
-			},
-		))
-	}
-
-	return nil
+	return result, nil
 }

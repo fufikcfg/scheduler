@@ -7,39 +7,17 @@ import (
 	"io"
 	"strings"
 
-	"github.com/fufikcfg/scheduler/internal/statuses"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
-type TaskExecution struct {
-	Status statuses.StatusID
-	Error  error
-	Data   map[string]any
+type Result struct {
+	Output string
+	Meta   map[string]any
 }
 
-func NewSuccessExecution(data map[string]any) *TaskExecution {
-	return &TaskExecution{
-		Status: statuses.StatusSuccess,
-		Data:   data,
-	}
-}
-
-func NewFailedExecution(err error) *TaskExecution {
-	return &TaskExecution{
-		Status: statuses.StatusFailed,
-		Error:  err,
-	}
-}
-
-func (e *TaskExecution) OK() bool {
-	return e != nil && e.Status == statuses.StatusSuccess
-}
-
-type TaskHandler interface {
+type Executor interface {
 	ValidateConfig(config *string) error
-	Before(ctx context.Context, task *domain.Task, data map[string]any) error
-	Execute(ctx context.Context, task *domain.Task, data map[string]any) (*TaskExecution, error)
-	After(ctx context.Context, task *domain.Task, result *TaskExecution, data map[string]any) error
+	Execute(ctx context.Context, task domain.Task) (Result, error)
 }
 
 func decodeJSONConfig(config *string, dest any) error {

@@ -18,10 +18,9 @@ func (r *TasksRepository) GetTasksDueWithin(ctx context.Context, seconds int) ([
 		WHERE enabled = TRUE
 		  AND locked_by IS NULL
 		  AND locked_at IS NULL
-		  AND status_id IN ($1, $2, $3)
+		  AND status_id = $1
 		  AND next_run_at IS NOT NULL
-		  AND next_run_at <= $4
-		  AND (interval_sec > 0 OR status_id = $5)
+		  AND next_run_at <= $2
 		ORDER BY next_run_at ASC;
 	`
 
@@ -32,10 +31,7 @@ func (r *TasksRepository) GetTasksDueWithin(ctx context.Context, seconds int) ([
 		opCtx,
 		query,
 		int64(statuses.StatusPending),
-		int64(statuses.StatusSuccess),
-		int64(statuses.StatusFailed),
 		deadline,
-		int64(statuses.StatusPending),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query due tasks: %w", err)

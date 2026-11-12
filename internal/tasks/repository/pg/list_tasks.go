@@ -10,11 +10,12 @@ import (
 )
 
 type ListFilter struct {
-	Enabled  *bool
-	Type     *string
-	StatusID *int64
-	Limit    int
-	Offset   int
+	Enabled      *bool
+	Type         *string
+	StatusID     *int64
+	LastStatusID *int64
+	Limit        int
+	Offset       int
 }
 
 type ListResult struct {
@@ -83,6 +84,10 @@ func buildListWhere(filter ListFilter) (string, []any) {
 	if filter.StatusID != nil {
 		clauses = append(clauses, fmt.Sprintf("status_id = $%d", len(args)+1))
 		args = append(args, *filter.StatusID)
+	}
+	if filter.LastStatusID != nil {
+		clauses = append(clauses, fmt.Sprintf("last_status_id = $%d", len(args)+1))
+		args = append(args, *filter.LastStatusID)
 	}
 
 	if len(clauses) == 0 {

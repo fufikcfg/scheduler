@@ -25,25 +25,10 @@ func (s *TasksService) MarkAsStarted(ctx context.Context, taskID int64, instance
 	return nil
 }
 
-func (s *TasksService) MarkAsFinished(ctx context.Context, taskID int64, intervalSec int64) error {
+func (s *TasksService) MarkAsFinished(ctx context.Context, taskID int64) error {
 	now := time.Now().Unix()
-	fields := map[string]any{
-		"status_id":   statuses.StatusSuccess,
-		"last_run_at": now,
-		"last_error":  nil,
-		"locked_by":   nil,
-		"locked_at":   nil,
-		"updated_at":  now,
-	}
 
-	if intervalSec > 0 {
-		fields["next_run_at"] = now + intervalSec
-	} else {
-		fields["enabled"] = false
-		fields["status_id"] = statuses.StatusSuccess
-	}
-
-	err := s.tasksRepository.UpdateTask(ctx, taskID, fields)
+	err := s.tasksRepository.CompleteTask(ctx, taskID, statuses.StatusSuccess, nil, now)
 	if err != nil {
 		return fmt.Errorf("failed to mark task %d as finished: %w", taskID, err)
 	}
@@ -51,25 +36,47 @@ func (s *TasksService) MarkAsFinished(ctx context.Context, taskID int64, interva
 	return nil
 }
 
-func (s *TasksService) MarkAsFailed(ctx context.Context, taskID int64, errMsg string, intervalSec int64) error {
+func (s *TasksService) MarkAsFailed(ctx context.Context, taskID int64, errMsg string) error {
 	now := time.Now().Unix()
-	fields := map[string]any{
-		"status_id":   statuses.StatusFailed,
-		"last_run_at": now,
-		"last_error":  errMsg,
-		"locked_by":   nil,
-		"locked_at":   nil,
-		"updated_at":  now,
-	}
-	if intervalSec > 0 {
-		fields["next_run_at"] = now + intervalSec
-	}
 
-	err := s.tasksRepository.UpdateTask(ctx, taskID, fields)
+	err := s.tasksRepository.CompleteTask(ctx, taskID, statuses.StatusFailed, &errMsg, now)
 	if err != nil {
 		return fmt.Errorf("failed to mark task %d as failed: %w", taskID, err)
 	}
 
+	return nil
+}
+
+func (s *TasksService) MarkAsInterrupted(ctx context.Context, taskID int64) error {
+	now := time.Now().Unix()
+
+	if err := s.tasksRepository.ReleaseClaimToPending(ctx, taskID, now); err != nil {
+		return fmt.Errorf("failed to mark task %d as interrupted: %w", taskID, err)
+	}
+
+	s.heap.ClearInFlight(taskID)
+	return nil
+}
+
+// MarkAsUnsupported выключает задачу, для типа которой нет исполнителя:
+// повторять такой запуск бессмысленно.
+func (s *TasksService) MarkAsUnsupported(ctx context.Context, taskID int64, errMsg string) error {
+	now := time.Now().Unix()
+
+	err := s.tasksRepository.UpdateTask(ctx, taskID, map[string]any{
+		"enabled":    false,
+		"status_id":  statuses.StatusDisabled,
+		"last_error": errMsg,
+		"locked_by":  nil,
+		"locked_at":  nil,
+		"updated_at": now,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to disable task %d with unknown type: %w", taskID, err)
+	}
+
+	s.heap.Remove(taskID)
+	s.heap.ClearInFlight(taskID)
 	return nil
 }
 

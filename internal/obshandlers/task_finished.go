@@ -23,13 +23,7 @@ func NewTaskFinishedHandler(
 }
 
 func (h *TaskFinishedHandler) Handle(ctx context.Context, event events.Event) error {
-	intervalSec, ok := event.Data["interval_sec"].(int64)
-	if !ok {
-		intervalSec = 0
-	}
-
-	err := h.service.MarkAsFinished(ctx, event.TaskID, intervalSec)
-	if err != nil {
+	if err := h.service.MarkAsFinished(ctx, event.TaskID); err != nil {
 		h.logger.Error("failed to handle task finished event",
 			zap.Int64("task_id", event.TaskID),
 			zap.Error(err),
@@ -37,16 +31,5 @@ func (h *TaskFinishedHandler) Handle(ctx context.Context, event events.Event) er
 		return err
 	}
 
-	task, err := h.service.GetTask(ctx, event.TaskID)
-	if err != nil {
-		h.logger.Error("failed to reload task after finish",
-			zap.Int64("task_id", event.TaskID),
-			zap.Error(err),
-		)
-		h.service.ReleaseInFlight(event.TaskID)
-		return err
-	}
-
-	h.service.EnqueueAfterComplete(task)
-	return nil
+	return h.enqueueAfterComplete(ctx, event.TaskID)
 }

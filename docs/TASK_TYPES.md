@@ -7,8 +7,9 @@
 - `config` обязателен и должен быть одним JSON-объектом.
 - Неизвестные ключи запрещены (`DisallowUnknownFields`) — опечатка в имени поля даст `400` при создании.
 - Ключи в `config` — `snake_case` (в отличие от camelCase в полях самой задачи).
-- Один запуск ограничен `timeout_seconds` (по умолчанию 30 с). По истечении — задача помечается `FAILED`.
+- Один запуск ограничен `timeout_seconds` (по умолчанию 30 с). По истечении — последний результат `FAILED` (`lastStatus`).
 - Исполнитель получает **копию** задачи на момент claim: изменение `config` через `PUT` во время выполнения повлияет только на следующий запуск.
+- При остановке процесса выполняющейся задаче даётся grace-период `APP_SHUTDOWN_GRACE` (по умолчанию 30 с). Если она не завершилась — процесс убивается, но задача **не** помечается `FAILED`: она возвращается в `PENDING` с `next_run_at = now` и выполнится сразу после старта.
 
 Зарегистрированные типы: `shell`, `http`.
 
@@ -25,11 +26,11 @@
 | `work_dir` | string | нет | cwd процесса | Рабочий каталог команды |
 | `timeout_seconds` | int ≥ 0 | нет | `30` | Таймаут; по истечении процесс убивается |
 
-Результат:
+Результат (пишется в `lastStatus`, `status` остаётся `PENDING`/`DISABLED`):
 
 - Код возврата `0` → `SUCCESS`.
 - Ненулевой код, таймаут, не найден файл → `FAILED`, `lastError` вида `exit error: exit status 1`, `exit error: signal: killed`, `exit error: exec: "foo": executable file not found in $PATH`.
-- stdout+stderr целиком пишутся в runtime-лог (`shell task output | task_id = N | output = …`), в БД не сохраняются, лимита на размер нет.
+- stdout+stderr целиком пишутся в runtime-лог (`task output | task_id = N | output = …`), в БД не сохраняются, лимита на размер нет.
 
 Примеры:
 
@@ -87,7 +88,7 @@ Windows:
 - Код ответа в `expected_statuses` (или `2xx` по умолчанию) → `SUCCESS`.
 - Иначе → `FAILED`, `lastError`: `unexpected status 503: <начало тела>`.
 - Сетевые ошибки/таймаут → `FAILED`, `lastError`: `http request: Post "…": context deadline exceeded`.
-- В runtime-лог: `http task finished | task_id = N | status_code = 200 | output = …`.
+- В runtime-лог: `task output | task_id = N | status_code = 200 | output = …`.
 
 Примеры:
 
@@ -121,28 +122,26 @@ Windows:
 { "url": "https://api.example.org/cache/flush", "method": "PUT", "expected_statuses": [200, 204] }
 ```
 
-Ошибки валидации (при `POST`/`PUT /tasks`, в `fields` не попадают — см. api-лог):
+Ошибки валидации (при `POST`/`PUT /tasks` возвращаются в `fields` ответа `400`):
 
-| Текст | Причина |
-|---|---|
-| `http config.url must be an absolute http(s) URL` | нет схемы/хоста, не http(s) |
-| `http config.method is not supported` | метод вне списка |
-| `http config.body and config.command are mutually exclusive` | заданы оба |
-| `http config.params must be a string, array, or object` | `params` — число/bool |
-| `http config.headers contains an empty name` / `contain invalid characters` | плохие заголовки |
-| `http config.expected_statuses contains invalid status N` | код вне 100–599 |
-| `http config is not valid JSON: …` / `config is required` | формат |
+| Поле (`name`) | Текст (`message`) | Причина |
+|---|---|---|
+| `config.url` | `http config.url must be an absolute http(s) URL` | нет схемы/хоста, не http(s) |
+| `config.method` | `http config.method is not supported` | метод вне списка |
+| `config.body` | `http config.body and config.command are mutually exclusive` | заданы оба |
+| `config.params` | `http config.params must be a string, array, or object` | `params` — число/bool |
+| `config.headers` | `http config.headers contains an empty name` / `contain invalid characters` | плохие заголовки |
+| `config.expected_statuses` | `http config.expected_statuses contains invalid status N` | код вне 100–599 |
+| `config` | `http config is not valid JSON: …` / `config is required` | формат |
 
 ---
 
 ## Как добавить новый тип
 
-1. Реализовать интерфейс `handler.TaskHandler` (`internal/tasks/handler/common.go`):
-   - `ValidateConfig(config *string) error` — проверка при создании/обновлении;
-   - `Before(ctx, task, data)` — разбор конфига в `data["config"]`, отправка события `task_started`;
-   - `Execute(ctx, task, data)` — работа; вернуть `NewSuccessExecution`/`NewFailedExecution`, при ошибке отправить `task_failed`;
-   - `After(ctx, task, result, data)` — логирование, при успехе отправить `task_finished`.
-2. Зарегистрировать в `internal/app/wire.go`: `registry.Register("<type>", handler.NewXxxHandler(runtimeLog, obs))`.
+1. Реализовать интерфейс `handler.Executor` (`internal/tasks/handler/common.go`):
+   - `ValidateConfig(config *string) error` — проверка при создании/обновлении; ошибки полей возвращать как `apperr.NewValidationError(apperr.FieldError{Name: "config.<field>", …})`, тогда они попадут в `fields` ответа `400`;
+   - `Execute(ctx, task) (Result, error)` — работа; ненулевой `error` означает провал, `Result.Output`/`Result.Meta` залогирует воркер в любом случае.
+2. Зарегистрировать в `internal/app/wire.go`: `registry.Register("<type>", handler.NewXxxHandler())`.
 3. Значение `type` в задаче — ключ регистрации.
 
-Текущая схема требует от каждого исполнителя самому отправлять события жизненного цикла; план по упрощению — в [REFACTORING.md](REFACTORING.md).
+События жизненного цикла (`task_started`/`task_finished`/`task_failed`/`task_interrupted`) и логирование вывода — зона ответственности воркера (`internal/workers`), исполнителю они не нужны. Задача с типом, которого нет в реестре, выключается (`DISABLED` + `lastError`), а не перезапускается.

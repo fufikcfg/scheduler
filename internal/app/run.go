@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 )
 
 func Run(ctx context.Context) error {
@@ -32,16 +31,14 @@ func RunInteractive() error {
 		for sig := range sigCh {
 			if first {
 				first = false
-				fmt.Fprintf(os.Stderr, "\nreceived %v, shutting down (Ctrl+C again to force exit)\n", sig)
+				_, _ = fmt.Fprintf(os.Stderr, "\nreceived %v, shutting down (Ctrl+C again to force exit)\n", sig)
 				cancel()
 				continue
 			}
-			fmt.Fprintln(os.Stderr, "force exit")
+			_, _ = fmt.Fprintln(os.Stderr, "force exit")
 			os.Exit(1)
 		}
 	}()
 
 	return Run(ctx)
 }
-
-const closeTimeout = 35 * time.Second

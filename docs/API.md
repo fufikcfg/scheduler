@@ -68,7 +68,7 @@ alias sch='curl -sS -H "X-PRIVATE-TOKEN: $APP_KEY" -H "Content-Type: application
 
 - `message` — что делала ручка в момент ошибки (`failed create task`, `failed get task`, …).
 - `description` — категория: `invalid argument`, `not found`, `error conflict`, `unauthorized`, `forbidden`, `internal server error`.
-- `fields` — список полей с ошибками; заполнен только для ошибок валидации формата запроса (тело, query). Для ошибок бизнес-валидации (например, невалидный `config`) список пустой, а подробность — только в api-логе.
+- `fields` — список полей с ошибками; заполнен и для ошибок формата запроса (тело, query), и для бизнес-валидации: например невалидный `config` даёт `{ "name": "config.command", "message": "shell config.command is required" }`.
 
 ---
 
@@ -80,8 +80,9 @@ alias sch='curl -sS -H "X-PRIVATE-TOKEN: $APP_KEY" -H "Content-Type: application
   "name": "echo-job",
   "enabled": true,
   "type": "shell",
-  "config": "{\"command\":\"echo\",\"args\":[\"hi\"]}",
+  "config": { "command": "echo", "args": ["hi"] },
   "status": "PENDING",
+  "lastStatus": null,
   "intervalSec": 30,
   "nextRunAt": 1791748800,
   "lastRunAt": null,
@@ -99,8 +100,9 @@ alias sch='curl -sS -H "X-PRIVATE-TOKEN: $APP_KEY" -H "Content-Type: application
 | `name` | string | Уникальное имя, 3–255 символов. |
 | `enabled` | bool | Участвует ли в планировании. |
 | `type` | string | `shell` или `http`. |
-| `config` | string \| null | **JSON-конфиг исполнителя в виде строки** — ровно тот текст, что был передан в `config` при создании. Клиенту нужно распарсить его отдельно. |
-| `status` | string | `PENDING`, `RUNNING`, `SUCCESS`, `FAILED`, `DISABLED`. |
+| `config` | object \| null | JSON-конфиг исполнителя **объектом** — та же структура, что передавалась при создании. |
+| `status` | string | Текущее состояние: `PENDING`, `RUNNING`, `DISABLED`. Инвариант: `enabled=false` ⇔ `status=DISABLED`. |
+| `lastStatus` | string \| null | Результат последнего выполнения: `SUCCESS` или `FAILED`; `null`, если задача ещё не завершала запуск. |
 | `intervalSec` | int | Период в секундах; `0` — одноразовая. |
 | `nextRunAt` | int | Unix-секунды следующего запуска. |
 | `lastRunAt` | int \| null | Unix-секунды последнего завершения. |
@@ -109,7 +111,9 @@ alias sch='curl -sS -H "X-PRIVATE-TOKEN: $APP_KEY" -H "Content-Type: application
 | `lockedAt` | int \| null | Когда взята блокировка. |
 | `updatedAt`, `createdAt` | int | Unix-секунды. |
 
-Обратите внимание на асимметрию: **на вход** `config` принимается как JSON-объект, **на выход** отдаётся как строка.
+`config` симметричен: **на вход** и **на выход** — JSON-объект.
+
+Завершённая одноразовая задача (`intervalSec = 0`) после запуска получает `enabled=false`, `status=DISABLED` и `lastStatus=SUCCESS`/`FAILED`. Повторная (`intervalSec > 0`) остаётся `PENDING` со сдвинутым `nextRunAt`, результат виден в `lastStatus`.
 
 ### Параметр `fields`
 
@@ -170,7 +174,7 @@ HTTP/1.1 201 Created
 X-Request-ID: 6f2b0c7e-…
 
 { "status": "success", "data": { "id": "12", "name": "echo-job", "enabled": true, "type": "shell",
-  "config": "{ \"command\": \"echo\", \"args\": [\"hello\"] }", "status": "PENDING", "intervalSec": 30,
+  "config": { "command": "echo", "args": ["hello"] }, "status": "PENDING", "lastStatus": null, "intervalSec": 30,
   "nextRunAt": 1791748800, "lastRunAt": null, "lastError": null, "lockedBy": null, "lockedAt": null,
   "updatedAt": 1791748770, "createdAt": 1791748770 } }
 ```
@@ -193,7 +197,7 @@ sch -X POST $API/tasks -d '{
 |---|---|---|
 | `400` | невалидный JSON | `fields: [{ "name": "body", "message": "invalid JSON body: …" }]` |
 | `400` | нарушены правила полей | `fields: [{ "name": "name", "message": "name must be at least 3 characters" }, { "name": "type", "message": "type is required" }]` |
-| `400` | неизвестный `type` или невалидный `config` | `message: "failed create task"`, `fields: []` (детали — в api-логе, например `invalid argument: shell config.command is required`) |
+| `400` | неизвестный `type` или невалидный `config` | `fields: [{ "name": "type", "message": "unknown task type \"foo\"" }]` или `[{ "name": "config.command", "message": "shell config.command is required" }]` |
 
 ### 4.2 `GET /tasks` — список
 
@@ -203,15 +207,15 @@ Query-параметры:
 |---|---|---|
 | `enabled` | bool | `true`/`false`/`1`/`0` |
 | `type` | string | точное совпадение |
-| `status` | string | одно из имён статуса, регистр не важен |
-| `limit` | int ≥ 1 | размер страницы; не передан → **все записи** (`meta.limit = 0`). Если задан `APP_API_MAX_LIMIT`, `limit` больше него → `400` |
+| `status` | string | одно из имён статуса, регистр не важен. `PENDING`/`RUNNING`/`DISABLED` фильтруют по текущему состоянию, `SUCCESS`/`FAILED` — по `lastStatus` (результату последнего запуска) |
+| `limit` | int ≥ 1 | размер страницы; не передан → default `APP_API_MAX_LIMIT`, а если тот не задан — `100`. Явный `limit` больше `APP_API_MAX_LIMIT` → `400` |
 | `offset` | int ≥ 0 | смещение; по умолчанию `0` |
 | `fields` | CSV | какие поля вернуть |
 
 Сортировка: `nextRunAt ASC, id ASC`. `meta.total` — число записей, подходящих под фильтры, без учёта пагинации.
 
 ```bash
-sch "$API/tasks?enabled=true&status=failed&limit=20&offset=0&fields=id,name,status,lastError"
+sch "$API/tasks?enabled=true&status=failed&limit=20&offset=0&fields=id,name,lastStatus,lastError"
 ```
 
 ```json
@@ -219,7 +223,7 @@ sch "$API/tasks?enabled=true&status=failed&limit=20&offset=0&fields=id,name,stat
   "status": "success",
   "data": {
     "items": [
-      { "id": "7", "name": "test-failing-cmd", "status": "FAILED", "lastError": "exit error: exit status 1" }
+      { "id": "7", "name": "test-failing-cmd", "lastStatus": "FAILED", "lastError": "exit error: exit status 1" }
     ],
     "meta": { "limit": 20, "offset": 0, "total": 1 }
   }
@@ -307,7 +311,7 @@ HTTP/1.1 202 Accepted
 | `404` | нет такой задачи |
 | `409` | задача уже выполняется (`description: "error conflict"`) |
 
-Это единственный способ перезапустить одноразовую задачу, завершившуюся с `FAILED`.
+Завершившаяся одноразовая задача выключена (`DISABLED`), поэтому прямой `/run` вернёт `400`: сначала `POST /tasks/{id}/enable`, затем `/run`.
 
 ---
 

@@ -11,12 +11,6 @@ import (
 	"go.uber.org/zap"
 )
 
-// SyncLoop
-// отвечает за:
-// периодическую сверку с хранилищем
-// подхват новых/изменённых задач
-// снятие stale lock
-// обновление heap
 type SyncLoop struct {
 	loop        time.Duration
 	lockTimeout time.Duration
@@ -79,11 +73,11 @@ func (sl *SyncLoop) CheckoutStorage(ctx context.Context) {
 	}
 
 	if len(tasks) == 0 {
-		sl.logger.Info("no tasks ready for worker")
+		sl.logger.Debug("no tasks ready for worker")
 		return
 	}
 
-	sl.logger.Info("found tasks to process", zap.Int("count", len(tasks)))
+	sl.logger.Debug("found tasks to process", zap.Int("count", len(tasks)))
 
 	for i := range tasks {
 		task := tasks[i]
@@ -112,10 +106,6 @@ func (sl *SyncLoop) CheckoutStorage(ctx context.Context) {
 	}
 }
 
-// ShouldAdopt говорит, можно ли заменить запись в heap строкой из БД.
-// Строка со старым next_run_at не должна откатывать уже сдвинутый запуск.
-// Более старый снимок БД не должен затирать свежий run-now.
-// Задача в полёте не ставится повторно: в БД у неё ещё прошлый next_run_at.
 func ShouldAdopt(inFlight bool, scheduled *domain.Task, stored domain.Task) bool {
 	if inFlight {
 		return false

@@ -8,7 +8,7 @@ import (
 )
 
 func TestShellValidateConfig(t *testing.T) {
-	h := handler.NewShellHandler(nil, nil)
+	h := handler.NewShellHandler()
 
 	tests := []struct {
 		name    string
@@ -33,7 +33,7 @@ func TestShellValidateConfig(t *testing.T) {
 }
 
 func TestHTTPValidateConfig(t *testing.T) {
-	h := handler.NewHTTPHandler(nil, nil)
+	h := handler.NewHTTPHandler()
 
 	tests := []struct {
 		name    string
@@ -69,7 +69,7 @@ func TestRegistryValidateConfig(t *testing.T) {
 		t.Fatalf("err = %v, want unknown task type", err)
 	}
 
-	reg.Register("shell", handler.NewShellHandler(nil, nil))
+	reg.Register("shell", handler.NewShellHandler())
 	if err := reg.ValidateConfig("shell", raw); err != nil {
 		t.Fatal(err)
 	}

@@ -11,18 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fufikcfg/scheduler/internal/events"
-	"github.com/fufikcfg/scheduler/internal/logger"
-	"github.com/fufikcfg/scheduler/internal/loops"
-	"github.com/fufikcfg/scheduler/internal/statuses"
+	"github.com/fufikcfg/scheduler/internal/apperr"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
-	"go.uber.org/zap"
 )
 
 type HTTPHandler struct {
-	logger   *logger.Logger
-	observer *loops.Observer
-	client   *http.Client
+	client *http.Client
 }
 
 type HTTPConfig struct {
@@ -36,10 +30,8 @@ type HTTPConfig struct {
 	ExpectedStatuses []int             `json:"expected_statuses,omitempty"`
 }
 
-func NewHTTPHandler(log *logger.Logger, obs *loops.Observer) *HTTPHandler {
+func NewHTTPHandler() *HTTPHandler {
 	return &HTTPHandler{
-		logger:   log,
-		observer: obs,
 		client: &http.Client{
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if len(via) >= 5 {
@@ -55,46 +47,19 @@ func NewHTTPHandler(log *logger.Logger, obs *loops.Observer) *HTTPHandler {
 }
 
 func (h *HTTPHandler) ValidateConfig(config *string) error {
-	cfg, err := parseHTTPConfig(config)
-	if err != nil {
-		return err
-	}
-	return validateHTTPConfig(cfg)
+	_, err := parseHTTPConfig(config)
+	return err
 }
 
-func (h *HTTPHandler) Before(ctx context.Context, task *domain.Task, data map[string]any) error {
+func (h *HTTPHandler) Execute(ctx context.Context, task domain.Task) (Result, error) {
 	cfg, err := parseHTTPConfig(task.Config)
 	if err != nil {
-		return fmt.Errorf("task %d: %w", task.ID, err)
-	}
-	if err := validateHTTPConfig(cfg); err != nil {
-		return fmt.Errorf("task %d: %w", task.ID, err)
-	}
-
-	data["config"] = &cfg
-	h.observer.Send(events.NewEvent(
-		events.EventTaskStarted,
-		task.ID,
-		statuses.StatusRunning,
-		map[string]any{
-			"worker_id": data["worker_id"],
-		},
-	))
-	return nil
-}
-
-func (h *HTTPHandler) Execute(ctx context.Context, task *domain.Task, data map[string]any) (*TaskExecution, error) {
-	cfg, ok := data["config"].(*HTTPConfig)
-	if !ok || cfg == nil {
-		err := fmt.Errorf("task %d: http config is not prepared", task.ID)
-		h.fail(task, err)
-		return NewFailedExecution(err), nil
+		return Result{}, fmt.Errorf("task %d: %w", task.ID, err)
 	}
 
 	payload, err := cfg.payload()
 	if err != nil {
-		h.fail(task, err)
-		return NewFailedExecution(err), nil
+		return Result{}, fmt.Errorf("task %d: %w", task.ID, err)
 	}
 
 	execCtx, cancel := context.WithTimeout(ctx, cfg.timeout())
@@ -106,8 +71,7 @@ func (h *HTTPHandler) Execute(ctx context.Context, task *domain.Task, data map[s
 	}
 	req, err := http.NewRequestWithContext(execCtx, cfg.method(), cfg.URL, body)
 	if err != nil {
-		h.fail(task, err)
-		return NewFailedExecution(err), nil
+		return Result{}, fmt.Errorf("task %d: build request: %w", task.ID, err)
 	}
 	req.Header.Set("User-Agent", "scheduler")
 	if len(payload) > 0 && !hasHeader(cfg.Headers, "Content-Type") {
@@ -126,118 +90,86 @@ func (h *HTTPHandler) Execute(ctx context.Context, task *domain.Task, data map[s
 	resp, err := client.Do(req)
 	duration := time.Since(start)
 	if err != nil {
-		execErr := fmt.Errorf("http request: %w", err)
-		h.fail(task, execErr)
-		return NewFailedExecution(execErr), nil
+		return Result{}, fmt.Errorf("task %d: http request: %w", task.ID, err)
 	}
-	defer func(Body io.ReadCloser) {
-		err := Body.Close()
-		if err != nil {
-			h.fail(task, err)
-		}
-	}(resp.Body)
+	defer func() {
+		_ = resp.Body.Close()
+	}()
 
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		execErr := fmt.Errorf("read response: %w", err)
-		h.fail(task, execErr)
-		return NewFailedExecution(execErr), nil
+		return Result{}, fmt.Errorf("task %d: read response: %w", task.ID, err)
 	}
-	data["output"] = trimBody(respBody)
-	data["status_code"] = resp.StatusCode
+
+	result := Result{
+		Output: trimBody(respBody),
+		Meta: map[string]any{
+			"duration":    duration.String(),
+			"status_code": resp.StatusCode,
+		},
+	}
 
 	if !cfg.accepts(resp.StatusCode) {
-		err := fmt.Errorf("unexpected status %d: %s", resp.StatusCode, trimBody(respBody))
-		h.fail(task, err)
-		return NewFailedExecution(err), nil
+		return result, fmt.Errorf("task %d: unexpected status %d: %s", task.ID, resp.StatusCode, trimBody(respBody))
 	}
-
-	return NewSuccessExecution(map[string]any{
-		"duration":    duration.String(),
-		"status_code": resp.StatusCode,
-	}), nil
-}
-
-func (h *HTTPHandler) After(ctx context.Context, task *domain.Task, result *TaskExecution, data map[string]any) error {
-	fields := []zap.Field{
-		zap.Int64("task_id", task.ID),
-		zap.String("task_name", task.Name),
-	}
-	if code, ok := data["status_code"].(int); ok {
-		fields = append(fields, zap.Int("status_code", code))
-	}
-	if out, ok := data["output"].(string); ok && out != "" {
-		fields = append(fields, zap.String("output", out))
-	}
-	h.logger.Info("http task finished", fields...)
-
-	if result.OK() {
-		h.observer.Send(events.NewEvent(
-			events.EventTaskFinished,
-			task.ID,
-			statuses.StatusSuccess,
-			map[string]any{
-				"interval_sec": task.IntervalSec,
-			},
-		))
-	}
-	return nil
-}
-
-func (h *HTTPHandler) fail(task *domain.Task, err error) {
-	h.observer.Send(events.NewEvent(
-		events.EventTaskFailed,
-		task.ID,
-		statuses.StatusFailed,
-		map[string]any{
-			"error":        err,
-			"interval_sec": task.IntervalSec,
-		},
-	))
+	return result, nil
 }
 
 func parseHTTPConfig(config *string) (HTTPConfig, error) {
 	var cfg HTTPConfig
 	if err := decodeJSONConfig(config, &cfg); err != nil {
-		return HTTPConfig{}, fmt.Errorf("http %w", err)
+		return HTTPConfig{}, apperr.NewValidationError(apperr.FieldError{
+			Name:    "config",
+			Message: fmt.Sprintf("http %s", err.Error()),
+		})
+	}
+	if err := validateHTTPConfig(cfg); err != nil {
+		return HTTPConfig{}, err
 	}
 	return cfg, nil
+}
+
+func httpFieldError(name, message string) *apperr.ValidationError {
+	return apperr.NewValidationError(apperr.FieldError{
+		Name:    "config." + name,
+		Message: "http config." + name + " " + message,
+	})
 }
 
 func validateHTTPConfig(cfg HTTPConfig) error {
 	parsed, err := url.ParseRequestURI(cfg.URL)
 	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return fmt.Errorf("http config.url must be an absolute http(s) URL")
+		return httpFieldError("url", "must be an absolute http(s) URL")
 	}
 	if cfg.Method != "" {
 		switch strings.ToUpper(cfg.Method) {
 		case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 		default:
-			return fmt.Errorf("http config.method is not supported")
+			return httpFieldError("method", "is not supported")
 		}
 	}
 	if cfg.TimeoutSeconds < 0 {
-		return fmt.Errorf("http config.timeout_seconds must be >= 0")
+		return httpFieldError("timeout_seconds", "must be >= 0")
 	}
 	if cfg.Command != "" && len(cfg.Body) > 0 && string(cfg.Body) != "null" {
-		return fmt.Errorf("http config.body and config.command are mutually exclusive")
+		return httpFieldError("body", "and config.command are mutually exclusive")
 	}
 	switch cfg.Params.(type) {
 	case nil, string, []any, map[string]any:
 	default:
-		return fmt.Errorf("http config.params must be a string, array, or object")
+		return httpFieldError("params", "must be a string, array, or object")
 	}
 	for key, value := range cfg.Headers {
 		if strings.TrimSpace(key) == "" {
-			return fmt.Errorf("http config.headers contains an empty name")
+			return httpFieldError("headers", "contains an empty name")
 		}
 		if strings.ContainsAny(key, "\r\n") || strings.ContainsAny(value, "\r\n") {
-			return fmt.Errorf("http config.headers contain invalid characters")
+			return httpFieldError("headers", "contain invalid characters")
 		}
 	}
 	for _, status := range cfg.ExpectedStatuses {
 		if status < 100 || status > 599 {
-			return fmt.Errorf("http config.expected_statuses contains invalid status %d", status)
+			return httpFieldError("expected_statuses", fmt.Sprintf("contains invalid status %d", status))
 		}
 	}
 	return nil
