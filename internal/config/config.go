@@ -2,15 +2,11 @@ package config
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/fufikcfg/scheduler/internal/dotenv"
-	"github.com/fufikcfg/scheduler/internal/utils/pathutil"
-	"github.com/ilyakaznacheev/cleanenv"
+	"github.com/fufikcfg/viperr"
 )
 
 type Config struct {
@@ -22,69 +18,54 @@ type Config struct {
 }
 
 type AppConfig struct {
-	Key           string        `xml:"APP_KEY" env:"APP_KEY"`
-	AllowIP       string        `xml:"APP_ALLOW_IP" env:"APP_ALLOW_IP"`
-	Name          string        `xml:"APP_NAME" env:"APP_NAME" env-default:"scheduler"`
-	SyncLoop      time.Duration `xml:"APP_SYNC_LOOP" env:"APP_SYNC_LOOP"`
-	LockTimeout   time.Duration `xml:"APP_LOCK_TIMEOUT" env:"APP_LOCK_TIMEOUT" env-default:"5m"`
-	WorkerLimit   int           `xml:"APP_WORKER_LIMIT" env:"APP_WORKER_LIMIT"`
-	JobBuffer     int           `xml:"APP_JOB_BUFFER" env:"APP_JOB_BUFFER"`
-	Timezone      string        `xml:"APP_TIMEZONE" env:"APP_TIMEZONE" env-default:"Europe/Moscow"`
-	APIMaxLimit   int           `xml:"APP_API_MAX_LIMIT" env:"APP_API_MAX_LIMIT"`
-	ShutdownGrace time.Duration `xml:"APP_SHUTDOWN_GRACE" env:"APP_SHUTDOWN_GRACE" env-default:"30s"`
+	Key           string        `config:"APP_KEY"`
+	AllowIP       string        `config:"APP_ALLOW_IP"`
+	Name          string        `config:"APP_NAME,default=scheduler"`
+	SyncLoop      time.Duration `config:"APP_SYNC_LOOP"`
+	LockTimeout   time.Duration `config:"APP_LOCK_TIMEOUT,default=5m"`
+	WorkerLimit   int           `config:"APP_WORKER_LIMIT"`
+	JobBuffer     int           `config:"APP_JOB_BUFFER"`
+	Timezone      string        `config:"APP_TIMEZONE,default=Europe/Moscow"`
+	APIMaxLimit   int           `config:"APP_API_MAX_LIMIT"`
+	ShutdownGrace time.Duration `config:"APP_SHUTDOWN_GRACE,default=30s"`
 }
 
 type DBConfig struct {
-	Host     string        `xml:"DB_HOST" env:"DB_HOST"`
-	Port     string        `xml:"DB_PORT" env:"DB_PORT" env-default:"5432"`
-	User     string        `xml:"DB_USER" env:"DB_USER"`
-	Password string        `xml:"DB_PASSWORD" env:"DB_PASSWORD"`
-	Database string        `xml:"DB_NAME" env:"DB_NAME"`
-	Timeout  time.Duration `xml:"DB_TIMEOUT" env:"DB_TIMEOUT"`
+	Host     string        `config:"DB_HOST"`
+	Port     string        `config:"DB_PORT,default=5432"`
+	User     string        `config:"DB_USER"`
+	Password string        `config:"DB_PASSWORD"`
+	Database string        `config:"DB_NAME"`
+	Timeout  time.Duration `config:"DB_TIMEOUT"`
 }
 
 type ServerConfig struct {
-	Addr            string        `xml:"APP_SERVER_URL" env:"APP_SERVER_URL"`
-	Port            string        `xml:"APP_SERVER_PORT" env:"APP_SERVER_PORT"`
-	ShutdownTimeout time.Duration `xml:"APP_SERVER_HTTP_TIMEOUT" env:"APP_SERVER_HTTP_TIMEOUT"`
+	Addr            string        `config:"APP_SERVER_URL"`
+	Port            string        `config:"APP_SERVER_PORT"`
+	ShutdownTimeout time.Duration `config:"APP_SERVER_HTTP_TIMEOUT"`
 }
 
 type LoggerConfig struct {
-	Level    string `xml:"LOGGER_LEVEL" env:"LOGGER_LEVEL"`
-	Path     string `xml:"LOGGER_PATH" env:"LOGGER_PATH" env-default:"logs"`
-	MaxSize  string `xml:"LOGGER_MAX_SIZE_MB" env:"LOGGER_MAX_SIZE_MB" env-default:"10"`
-	Format   string `xml:"LOGGER_FORMAT" env:"LOGGER_FORMAT" env-default:"inline"`
+	Level    string `config:"LOGGER_LEVEL"`
+	Path     string `config:"LOGGER_PATH,path,default=logs"`
+	MaxSize  string `config:"LOGGER_MAX_SIZE_MB,default=10"`
+	Format   string `config:"LOGGER_FORMAT,default=inline"`
 	AppName  string
 	MaxBytes int64
 }
 
 func Load() (Config, error) {
-	dir, err := ResolveAppDir()
+	dir, err := viperr.ResolveAppDir()
 	if err != nil {
 		return Config{}, fmt.Errorf("resolve app dir: %w", err)
 	}
 
-	envPath := filepath.Join(dir, ".env")
-	if info, statErr := os.Stat(envPath); statErr == nil && !info.IsDir() {
-		if err := dotenv.Load(envPath); err != nil {
-			return Config{}, fmt.Errorf("load .env: %w", err)
-		}
+	cfg := Config{AppDir: dir}
+	if err := viperr.Load(&cfg, dir); err != nil {
+		return Config{}, err
 	}
 
-	var cfg Config
-	if err := cleanenv.ReadEnv(&cfg); err != nil {
-		return Config{}, fmt.Errorf("read env: %w", err)
-	}
-
-	if xmlPath := settingsXMLPath(dir); xmlPath != "" {
-		if err := applyXMLUnset(xmlPath, &cfg); err != nil {
-			return Config{}, err
-		}
-	}
-
-	cfg.AppDir = dir
 	cfg.Logger.AppName = cfg.App.Name
-	cfg.Logger.Path = pathutil.Resolve(cfg.Logger.Path, dir)
 	if err := cfg.normalize(); err != nil {
 		return Config{}, err
 	}
@@ -146,7 +127,7 @@ func (c *Config) normalize() error {
 		return fmt.Errorf("LOGGER_LEVEL is required")
 	}
 	if c.Logger.Path == "" {
-		c.Logger.Path = pathutil.Resolve("logs", c.AppDir)
+		c.Logger.Path = viperr.Resolve("logs", c.AppDir)
 	}
 	c.Logger.Format = strings.ToLower(strings.TrimSpace(c.Logger.Format))
 	if c.Logger.Format == "" {
