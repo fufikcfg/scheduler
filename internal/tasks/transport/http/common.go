@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/fufikcfg/scheduler/internal/apperr"
 	"github.com/fufikcfg/scheduler/internal/statuses"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
+	"github.com/fufikcfg/scheduler/internal/tasks/transport"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -68,12 +68,5 @@ func configFromRaw(raw json.RawMessage) *string {
 }
 
 func parseTaskID(r *http.Request) (int64, error) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil || id <= 0 {
-		return 0, apperr.NewValidationError(apperr.FieldError{
-			Name:    "id",
-			Message: "invalid task id",
-		})
-	}
-	return id, nil
+	return transport.ParseTaskID(chi.URLParam(r, "id"))
 }

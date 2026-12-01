@@ -40,36 +40,32 @@
 
 ---
 
-## 3. Архитектура (P1)
+## 3. Архитектура (P1) — закрыты
 
-### 3.1 Направление зависимостей: исполнители зависят от циклов
+### 3.1 Направление зависимостей — сделано
 
-Текущий граф (упрощённо):
+Граф после правок:
 
 ```
-tasks/handler ──► loops (Observer) ──► obshandlers ──► tasks/service ──► tasks/repository/pg
-workers ──► loops, tasks/handler
-loops.SyncLoop ──► *service.TasksService
-loops.SchedulerLoop ──► TaskClaimer          (уже интерфейс: ClaimTask, ReleaseClaim)
-tasks/transport/http ──► tasks/repository/pg (ListFilter, ListResult)
-tasks/service ──► repository.ListFilter      (тип фильтра объявлен в пакете pg)
+tasks/handler (executor) ──► domain
+workers ──► events.Sink, tasks/handler
+loops.Observer ──► obshandlers
+obshandlers ──► TaskStateWriter          (интерфейс в obshandlers, не *TasksService)
+loops.SyncLoop ──► DueTaskSource         (UnlockStale, GetTasksDueWithin)
+loops.SchedulerLoop ──► TaskClaimer      (ClaimTask, ReleaseClaim)
+tasks/transport/http ──► service-интерфейс + domain.ListFilter/ListResult
+tasks/service ──► TasksRepository        (интерфейс в service) + domain
+tasks/repository/pg реализует TasksRepository и не отдаёт типы фильтра наружу
 ```
 
-С момента ревью сдвинулся только планировщик: `SchedulerLoop` зависит от `TaskClaimer`, а не от `*TasksService`. Остальное на месте.
+Как закрыто:
 
-Проблемы:
+- `events.Sink` уже был с §2.1: `Observer.Send` его реализует, воркер зависит от интерфейса, исполнители `loops` не импортируют.
+- `ListFilter` и `ListResult` живут в `tasks/domain`. HTTP и сервис больше не импортируют `repository/pg` ради фильтра.
+- `obshandlers.TaskStateWriter` покрывает `MarkAsStarted/Finished/Failed/Interrupted/Unsupported`, `GetTask`, `EnqueueAfterComplete`, `ReleaseInFlight`.
+- `loops.DueTaskSource` — то, что читает `SyncLoop`. Конкретный `*TasksService` передаётся из `app`.
 
-- `tasks/handler` (shell/http) импортирует `loops` только ради типа `*loops.Observer`. Исполнитель — самый низкоуровневый компонент, а зависит от самого высокоуровневого.
-- `loops` импортирует `obshandlers`, `obshandlers` импортирует `tasks/service` конкретным типом. `SyncLoop` тоже держит `*service.TasksService`.
-- HTTP-транспорт и сервис импортируют пакет репозитория ради `ListFilter`/`ListResult`.
-
-**Что сделать:**
-
-- Ввести интерфейс `events.Sink { Send(events.Event) }` в пакете `events`; `Observer` его реализует; исполнители/воркер зависят от интерфейса (после §2.1 исполнителям он вообще не нужен).
-- `ListFilter`/`ListResult` перенести в `tasks/domain` (или `tasks/service`); репозиторий их принимает/возвращает.
-- `obshandlers` принимает узкий интерфейс (`TaskStateWriter` с `MarkAsStarted/Finished/Failed`, `GetTask`, `EnqueueAfterComplete`), а не `*service.TasksService`. Аналогично `loops.SyncLoop`.
-
-Целевое направление: `transport → service → (domain, repository-интерфейс)`; `loops/workers → service-интерфейсы`; `handler → domain` и больше ничего.
+`loops` по-прежнему импортирует `obshandlers` (реестр обработчиков собирается в `app` и отдаётся `Observer`). Целевая нарезка пакетов из §10 (`lifecycle`, `executor`, `scheduler`) — отдельный перенос, к направлению зависимостей он ничего не добавляет.
 
 ### 3.2 Конструктор `NewApp` запускает горутины — сделано
 
@@ -83,31 +79,40 @@ tasks/service ──► repository.ListFilter      (тип фильтра объ
 
 `config.ResolveAppDir()` — cwd, затем каталог бинарника, затем его родитель. `.env`, `settings.xml` и `LOGGER_PATH` считаются от этого каталога. `internal/dotenv` остался парсером `.env` и по-прежнему не перезаписывает уже заданные переменные.
 
-### 3.5 События на `map[string]any` — частично закрыто
+### 3.5 События на `map[string]any` — сделано
 
-- **Сделано:** `interval_sec` из событий убран — `next_run_at` считается в SQL (`CompleteTask`: `next_run_at = $now + interval_sec`); расхождения при смене интервала во время выполнения больше нет. События шлёт только воркер, поэтому choreography-расхождений нет.
-- **Осталось:** `events.Event.Data map[string]any` ещё на месте (`worker_id`, `error` читаются через type assertion). Типизированные события:
-  ```go
-  type TaskStarted  struct { TaskID int64; WorkerID int }
-  type TaskFinished struct { TaskID int64; Output string }
-  type TaskFailed   struct { TaskID int64; Err error }
-  ```
+`interval_sec` из событий убран ещё в §2.3: `next_run_at` считается в SQL. Поле `Event.Data map[string]any` снято. Воркер шлёт типизированные конструкторы, обработчики читают поля без type assertion:
 
-### 3.6 Обновления через `map[string]any` с именами колонок
+```go
+type TaskStarted     struct { WorkerID int }
+type TaskFinished    struct { Output string }
+type TaskFailed      struct { Err error }
+type TaskUnsupported struct { Err error }
+```
 
-- **Где:** `repository.UpdateTask(ctx, id, map[string]any)`, вызовы из `service/mark_task.go`, `update_task.go`, `run_task.go` с ключами `"status_id"`, `"locked_by"`…
-- **Почему важно:** stringly-typed; порядок обхода map случайный → каждая комбинация даёт другой текст SQL (pgx кеширует prepared statements по тексту); сервис знает имена колонок — утечка слоя хранения.
-- **Что сделать:** явные методы репозитория под каждую бизнес-операцию: `MarkStarted(ctx, id, owner, now)`, `MarkFinished(ctx, id, now)`, `MarkFailed(ctx, id, msg, now)`, `SetEnabled(ctx, id, enabled, now)`, `Reschedule(ctx, id, nextRunAt, now)`, `UpdateDefinition(ctx, id, TaskUpdate)`. Каждый — одна фиксированная SQL-строка.
+`TaskID` и `Status` остаются на конверте `events.Event` (`NewTaskStarted`, `NewTaskFinished`, `NewTaskFailed`, `NewTaskInterrupted`, `NewTaskUnsupported`). `task_interrupted` дополнительного payload не несёт.
 
-### 3.7 `CreateTask` без контекста
+### 3.6 Обновления через `map[string]any` с именами колонок — сделано
 
-- **Где:** `repository.CreateTask(task)` открывает `context.WithTimeout(context.Background(), …)`; `service.CreateTask(task)` без `ctx`; HTTP-ручка не передаёт `r.Context()`.
-- **Что сделать:** `CreateTask(ctx, task)` сквозь все слои — единообразно с остальными методами.
+`repository.UpdateTask(ctx, id, map[string]any)` и `service.UpdateTask` удалены. У каждой операции своя SQL-строка в `repository/pg/update_task.go`:
 
-### 3.8 `heap.Interface` торчит наружу
+| Метод | Кто вызывает |
+|---|---|
+| `MarkStarted(ctx, id, owner, now)` | `MarkAsStarted` |
+| `CompleteTask` / `ReleaseClaimToPending` | `MarkAsFinished` / `MarkAsFailed` / `MarkAsInterrupted` (уже были явными) |
+| `MarkUnsupported(ctx, id, msg, now)` | `MarkAsUnsupported` |
+| `SetEnabled(ctx, id, enabled, now)` | `MarkAsEnabled` / `MarkAsDisabled` |
+| `Reschedule(ctx, id, nextRunAt, now)` | `RunTaskNow` |
+| `UpdateDefinition(ctx, id, domain.TaskUpdate)` | `UpdateTaskFields`; `NextRunAt == nil` не трогает колонку |
+| `UnlockTask`, `MarkPending` | мёртвые `Unlock` / `MarkAsPending` (§5.1), чтобы не возвращать map |
 
-- **Где:** `minheap.TaskHeap` экспортирует `Len/Less/Swap/Push/Pop` — любой вызов `Push` в обход `PushTask` ломает инварианты (без мьютекса, без удаления дубликата).
-- **Что сделать:** внутренний тип `taskItems []*domain.Task` реализует `heap.Interface`, `TaskHeap` его оборачивает. Заодно `Get`/`removeLocked` — O(n) линейный поиск; хранить `index map[int64]int` и обновлять в `Swap` → O(log n). При сотнях задач не критично, при тысячах — заметно.
+### 3.7 `CreateTask` без контекста — сделано
+
+`CreateTask(ctx, task)` на репозитории, сервисе и HTTP-интерфейсе. Ручка передаёт `r.Context()`. Таймаут операции — `context.WithTimeout(ctx, OpTimeout)`, не `context.Background()`.
+
+### 3.8 `heap.Interface` торчит наружу — сделано
+
+`heap.Interface` реализует неэкспортируемый `taskItems`. `TaskHeap` снаружи отдаёт `PushTask` / `Upsert` / `Remove` / `Get` / `Len`. `index map[int64]int` обновляется в `Swap`/`Push`/`Pop`, `Get` и `removeLocked` идут по нему. Порядок при равном `NextRunAt` и семантика in-flight не менялись (`tests/minheap`).
 
 ### 3.9 `SyncLoop` хранит `ctx` в структуре — сделано
 
@@ -138,7 +143,7 @@ tasks/service ──► repository.ListFilter      (тип фильтра объ
 | Символ | Файл |
 |---|---|
 | `TaskHeap.PopTask`, `Contains`, `MarkInFlight` | `minheap/task.go` |
-| `TasksService.MarkAsPending`, `Unlock`, `UpdateTask` | `service/mark_task.go`, `update_task.go` |
+| `TasksService.MarkAsPending`, `Unlock` | `service/mark_task.go` (`UpdateTask` снят в §3.6) |
 | `statuses.IsValidStatus` | `statuses/common.go` |
 | `domain.NewTask` (параметры `config`/`payload` перепутаны: в `Type` попадает `config`) | `domain/task.go` |
 | `Server.APIConfig()` | `server/server.go` — метод никто не вызывает; поле `apiConfig` при этом используется |
@@ -228,7 +233,7 @@ tasks/service ──► repository.ListFilter      (тип фильтра объ
 
 ## 8. Тесты
 
-Первый уровень частично закрыт в `tests/` (`make test`): heap, `ShouldAdopt`, загрузка конфига, статусы, auth, `fields`, валидация `shell`/`http`, пути, inline-лог. Интеграция с Postgres всё ещё впереди — без неё этап 4 лучше не начинать. Ниже исходный набор; первый уровень — чистые функции, без БД:
+Первый уровень частично закрыт в `tests/` (`make test`): heap, `ShouldAdopt`, загрузка конфига, статусы, auth, `fields`, валидация `shell`/`http`, пути, inline-лог. Интеграция с Postgres всё ещё впереди — это страховка для репозитория, не блокер уже закрытых этапов 4–5. Ниже исходный набор; первый уровень — чистые функции, без БД:
 
 | Что | Где | Почему первым |
 |---|---|---|
@@ -244,7 +249,7 @@ tasks/service ──► repository.ListFilter      (тип фильтра объ
 
 Второй уровень — интеграционные с PostgreSQL (`testcontainers-go` или `DATABASE_URL` из окружения, `t.Skip` без него): репозиторий целиком, сценарий «create → claim → finished → next_run_at сдвинулся», stale unlock.
 
-Третий — HTTP end-to-end через `httptest.Server` с реальным сервисом и моком репозитория (после §3.1 интерфейсы это позволят).
+Третий — HTTP end-to-end через `httptest.Server` с реальным сервисом и моком репозитория (интерфейсы из §3.1 это позволяют).
 
 ---
 
@@ -280,7 +285,7 @@ migrations/      только DDL; seed отдельно                        
 
 Правила зависимостей: `api → service → domain, storage(интерфейс)`; `scheduler → service(интерфейсы), domain`; `executor → domain`; `lifecycle → service(интерфейсы)`; никто, кроме `app`, не знает конкретных типов соседей.
 
-`TaskClaimer` у `SchedulerLoop` — уже шаг в эту сторону. Остальные циклы и обработчики событий всё ещё знают `*service.TasksService`.
+`TaskClaimer`, `DueTaskSource` и `TaskStateWriter` уже отвязали циклы и обработчики событий от `*service.TasksService` (§3.1). Дальше — только перенос пакетов, не смена направления.
 
 ---
 
@@ -290,23 +295,23 @@ migrations/      только DDL; seed отдельно                        
 
 | Этап | Содержание | Пункты | Риск | Оценка |
 |---|---|---|---|---|
-| **0. Страховка** | Тесты на чистые функции (§8) — часть уже в `tests/`, см. [IDEAS.md](IDEAS.md); хореография воркера — `tests/workers`. Дальше `golangci-lint` и CI. Интеграционный сценарий с базой всё ещё нужен до этапа 5 | §8, §9 | нет | 1–2 д |
+| **0. Страховка** | Тесты на чистые функции (§8) — часть уже в `tests/`, см. [IDEAS.md](IDEAS.md); хореография воркера — `tests/workers`. Дальше `golangci-lint` и CI. Интеграционный сценарий с базой всё ещё открыт | §8, §9 | нет | 1–2 д |
 | **2. Чистка** | Удалить мёртвый код (§5.1); переименования пакетов (§5.2) — чисто механически | §5.1, §5.2 | низкий, большой diff | 0.5–1 д |
 | **3. Конфигурация** | Пакет `config`, одна загрузка, типизированные duration, `ResolveAppDir`, приоритет env > `.env` > xml | §3.3, §3.4 | — | сделано |
-| **4. Исполнители и события** | Узкий `Executor`; воркер владеет жизненным циклом; `next_run_at` считается в SQL; finished/failed-обработчики объединены через `enqueueAfterComplete` | §2.1, §4.9, часть §3.5, §5.3 | — | **сделано** (плюс тесты `tests/workers`); открытый остаток — типизированные события вместо `map[string]any` |
-| **5. Репозиторий и сервис** | Явные методы вместо `map[string]any` (`CompleteTask` и `ReleaseClaimToPending` уже такие); `ctx` в `CreateTask`; `ListFilter` в домен; интерфейсы для `SyncLoop`/`obshandlers`. Инвариант `enabled`/`status` закрыт в §2.3 | §3.6, §3.7, §3.1 | средний | 1–2 д |
+| **4. Исполнители и события** | Узкий `Executor`; воркер владеет жизненным циклом; `next_run_at` считается в SQL; finished/failed-обработчики объединены через `enqueueAfterComplete`; типизированные события вместо `map[string]any` | §2.1, §4.9, §3.5, §5.3 | — | **сделано** (плюс тесты `tests/workers`) |
+| **5. Репозиторий и сервис** | Явные методы вместо `map[string]any`; `ctx` в `CreateTask`; `ListFilter` в домен; интерфейсы для `SyncLoop`/`obshandlers`; куча без наружного `heap.Interface` | §3.6, §3.7, §3.1, §3.8 | — | **сделано** |
 | **6. App lifecycle** | `NewApp` без горутин и `Run/Close` уже есть; grace-период остановки и прерванные задачи → `PENDING` сделаны в §2.2 | §2.2 | — | **сделано** |
 | **7. API** | `/health`, `/ready`; `DELETE → 204`; OpenAPI. `config` как объект, детали валидации в `fields`, `APP_API_MAX_LIMIT` как default — сделаны в §2.4–2.6, breaking changes объявлены в changelog | §6, §2.4–2.6 (закрыты) | средний | 1–2 д |
 | **8. Надёжность** | Retention логов, лимит вывода shell, CIDR в allowlist, `DB_SSLMODE`, backoff в планировщике, `DisallowUnknownFields` на теле API | §4.1–4.5, §4.3, §5.5 | низкий | 1–2 д |
 | **9. БД и инструменты** | `JSONB`, `CHECK`-ограничения, `anchor_at`, Dockerfile, единый build-скрипт, правка `DEPLOYMENT.md` | §7.2–7.5, §9 | средний: миграция данных | 1–2 д |
 
-Итого ~6–10 дней после закрытых §3.2–3.4 и §2. Этап 2 можно делать в любой момент; этапы 4 и 6 закрыты; 5 опирается на 4. `/health` (§6.1) больше не ждёт правки роутера и может войти в этап 7 отдельно.
+Итого ~4–8 дней после закрытых §2 и §3. Этап 2 можно делать в любой момент; этапы 4, 5 и 6 закрыты. `/health` (§6.1) больше не ждёт правки роутера и может войти в этап 7 отдельно.
 
 ---
 
 ## 12. Что трогать не стоит
 
-- **Алгоритм планирования** (heap + in-flight + claim в БД + `ShouldAdopt`) — логически корректен, хорошо прокомментирован, покрывает гонки между SyncLoop и завершением задачи. Менять только структуру (§3.8), не семантику.
+- **Алгоритм планирования** (heap + in-flight + claim в БД + `ShouldAdopt`) — логически корректен, хорошо прокомментирован, покрывает гонки между SyncLoop и завершением задачи. Структура кучи из §3.8 уже скрыта; семантику планирования не менять.
 - **Порядок graceful stop** — правильный (источники → очередь → воркеры → события → БД); grace-период для задач добавлен в §2.2.
 - **Envelope ответов, `apperr` → HTTP-коды, `fields=`** — рабочая основа, расширять, не переписывать.
 - **Формат логов `inline`** — если его уже читают внешние системы, менять только с версионированием.

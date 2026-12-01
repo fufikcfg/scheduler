@@ -8,7 +8,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/apperr"
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/statuses"
-	repository "github.com/fufikcfg/scheduler/internal/tasks/repository/pg"
+	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 	"github.com/fufikcfg/scheduler/internal/transport/http/response"
 )
 
@@ -16,7 +16,7 @@ func (h *TasksHandler) ListTasks(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	responseHandler := response.NewResponse(logger.FromContext(ctx), w)
 
-	filter := repository.ListFilter{}
+	filter := domain.ListFilter{}
 	query := r.URL.Query()
 
 	if raw := strings.TrimSpace(query.Get("enabled")); raw != "" {

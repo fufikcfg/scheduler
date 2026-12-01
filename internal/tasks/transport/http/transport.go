@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
-	repository "github.com/fufikcfg/scheduler/internal/tasks/repository/pg"
 	"github.com/fufikcfg/scheduler/internal/tasks/service"
 	"github.com/fufikcfg/scheduler/internal/transport/http/server"
 )
@@ -16,9 +15,9 @@ type TasksHandler struct {
 }
 
 type TasksService interface {
-	CreateTask(task domain.Task) (domain.Task, bool, error)
+	CreateTask(ctx context.Context, task domain.Task) (domain.Task, bool, error)
 	GetTask(ctx context.Context, taskID int64) (domain.Task, error)
-	ListTasks(ctx context.Context, filter repository.ListFilter) (repository.ListResult, error)
+	ListTasks(ctx context.Context, filter domain.ListFilter) (domain.ListResult, error)
 	UpdateTaskFields(ctx context.Context, taskID int64, update service.TaskUpdate) (domain.Task, error)
 	DeleteTask(ctx context.Context, taskID int64) error
 	MarkAsEnabled(ctx context.Context, taskID int64) error

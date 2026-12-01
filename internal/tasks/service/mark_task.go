@@ -11,12 +11,7 @@ import (
 func (s *TasksService) MarkAsStarted(ctx context.Context, taskID int64, instance string) error {
 	now := time.Now().Unix()
 
-	err := s.tasksRepository.UpdateTask(ctx, taskID, map[string]any{
-		"status_id":  statuses.StatusRunning,
-		"locked_by":  instance,
-		"locked_at":  now,
-		"updated_at": now,
-	})
+	err := s.tasksRepository.MarkStarted(ctx, taskID, instance, now)
 
 	if err != nil {
 		return fmt.Errorf("failed to mark task %d as started: %w", taskID, err)
@@ -63,14 +58,7 @@ func (s *TasksService) MarkAsInterrupted(ctx context.Context, taskID int64) erro
 func (s *TasksService) MarkAsUnsupported(ctx context.Context, taskID int64, errMsg string) error {
 	now := time.Now().Unix()
 
-	err := s.tasksRepository.UpdateTask(ctx, taskID, map[string]any{
-		"enabled":    false,
-		"status_id":  statuses.StatusDisabled,
-		"last_error": errMsg,
-		"locked_by":  nil,
-		"locked_at":  nil,
-		"updated_at": now,
-	})
+	err := s.tasksRepository.MarkUnsupported(ctx, taskID, errMsg, now)
 	if err != nil {
 		return fmt.Errorf("failed to disable task %d with unknown type: %w", taskID, err)
 	}
@@ -83,13 +71,7 @@ func (s *TasksService) MarkAsUnsupported(ctx context.Context, taskID int64, errM
 func (s *TasksService) MarkAsDisabled(ctx context.Context, taskID int64) error {
 	now := time.Now().Unix()
 
-	err := s.tasksRepository.UpdateTask(ctx, taskID, map[string]any{
-		"status_id":  statuses.StatusDisabled,
-		"enabled":    false,
-		"locked_by":  nil,
-		"locked_at":  nil,
-		"updated_at": now,
-	})
+	err := s.tasksRepository.SetEnabled(ctx, taskID, false, now)
 
 	if err != nil {
 		return fmt.Errorf("failed to mark task %d as disabled: %w", taskID, err)
@@ -103,11 +85,7 @@ func (s *TasksService) MarkAsDisabled(ctx context.Context, taskID int64) error {
 func (s *TasksService) MarkAsEnabled(ctx context.Context, taskID int64) error {
 	now := time.Now().Unix()
 
-	err := s.tasksRepository.UpdateTask(ctx, taskID, map[string]any{
-		"status_id":  statuses.StatusPending,
-		"enabled":    true,
-		"updated_at": now,
-	})
+	err := s.tasksRepository.SetEnabled(ctx, taskID, true, now)
 
 	if err != nil {
 		return fmt.Errorf("failed to mark task %d as enabled: %w", taskID, err)
@@ -126,12 +104,7 @@ func (s *TasksService) MarkAsEnabled(ctx context.Context, taskID int64) error {
 func (s *TasksService) Unlock(ctx context.Context, taskID int64) error {
 	now := time.Now().Unix()
 
-	err := s.tasksRepository.UpdateTask(ctx, taskID, map[string]any{
-		"status_id":  statuses.StatusPending,
-		"locked_by":  nil,
-		"locked_at":  nil,
-		"updated_at": now,
-	})
+	err := s.tasksRepository.UnlockTask(ctx, taskID, now)
 
 	if err != nil {
 		return fmt.Errorf("failed to unlock task %d: %w", taskID, err)
@@ -153,10 +126,7 @@ func (s *TasksService) UnlockStale(ctx context.Context, olderThanUnix int64) (in
 func (s *TasksService) MarkAsPending(ctx context.Context, taskID int64) error {
 	now := time.Now().Unix()
 
-	err := s.tasksRepository.UpdateTask(ctx, taskID, map[string]any{
-		"status_id":  statuses.StatusPending,
-		"updated_at": now,
-	})
+	err := s.tasksRepository.MarkPending(ctx, taskID, now)
 
 	if err != nil {
 		return fmt.Errorf("failed to mark task %d as pending: %w", taskID, err)

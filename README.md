@@ -114,7 +114,7 @@ bin\scripts\service_stop.bat
 bin\scripts\service_uninstall.bat
 ```
 
-Команды бинарника: `migrate up`, `seed`, `install`, `uninstall`, `start`, `stop`, `restart`.
+Команды бинарника: `task list|get|create|update|delete|enable|disable|run`, `migrate up`, `seed`, `install`, `uninstall`, `start`, `stop`, `restart`. Команды `task` вызывают HTTP API уже запущенного процесса (`APP_SERVER_URL`, `APP_KEY`) и не поднимают второй планировщик.
 
 ## Переменные в `.env`
 

@@ -5,7 +5,6 @@ import (
 
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
-	"github.com/fufikcfg/scheduler/internal/tasks/service"
 	"go.uber.org/zap"
 )
 
@@ -14,16 +13,16 @@ type TaskInterruptedHandler struct {
 }
 
 func NewTaskInterruptedHandler(
-	svc *service.TasksService,
+	tasks TaskStateWriter,
 	logger *logger.Logger,
 ) *TaskInterruptedHandler {
 	return &TaskInterruptedHandler{
-		BaseHandler: NewBaseHandler(svc, logger),
+		BaseHandler: NewBaseHandler(tasks, logger),
 	}
 }
 
 func (h *TaskInterruptedHandler) Handle(ctx context.Context, event events.Event) error {
-	if err := h.service.MarkAsInterrupted(ctx, event.TaskID); err != nil {
+	if err := h.tasks.MarkAsInterrupted(ctx, event.TaskID); err != nil {
 		h.logger.Error("failed to handle task interrupted event",
 			zap.Int64("task_id", event.TaskID),
 			zap.Error(err),
@@ -38,16 +37,16 @@ type TaskUnsupportedHandler struct {
 }
 
 func NewTaskUnsupportedHandler(
-	svc *service.TasksService,
+	tasks TaskStateWriter,
 	logger *logger.Logger,
 ) *TaskUnsupportedHandler {
 	return &TaskUnsupportedHandler{
-		BaseHandler: NewBaseHandler(svc, logger),
+		BaseHandler: NewBaseHandler(tasks, logger),
 	}
 }
 
 func (h *TaskUnsupportedHandler) Handle(ctx context.Context, event events.Event) error {
-	if err := h.service.MarkAsUnsupported(ctx, event.TaskID, eventError(event)); err != nil {
+	if err := h.tasks.MarkAsUnsupported(ctx, event.TaskID, eventError(event)); err != nil {
 		h.logger.Error("failed to handle task unsupported event",
 			zap.Int64("task_id", event.TaskID),
 			zap.Error(err),

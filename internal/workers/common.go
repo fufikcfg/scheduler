@@ -7,7 +7,6 @@ import (
 
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
-	"github.com/fufikcfg/scheduler/internal/statuses"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 	"github.com/fufikcfg/scheduler/internal/tasks/handler"
 	"go.uber.org/zap"
@@ -72,21 +71,11 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID in
 			zap.String("task_type", task.Type),
 			zap.Error(err),
 		)
-		w.sink.Send(events.NewEvent(
-			events.EventTaskUnsupported,
-			task.ID,
-			statuses.StatusDisabled,
-			map[string]any{"error": err},
-		))
+		w.sink.Send(events.NewTaskUnsupported(task.ID, err))
 		return
 	}
 
-	w.sink.Send(events.NewEvent(
-		events.EventTaskStarted,
-		task.ID,
-		statuses.StatusRunning,
-		map[string]any{"worker_id": workerID},
-	))
+	w.sink.Send(events.NewTaskStarted(task.ID, workerID))
 
 	execCtx, cancel := context.WithCancel(context.Background())
 	watched := make(chan struct{})
@@ -105,12 +94,7 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID in
 			zap.Int64("task_id", task.ID),
 			zap.String("task_name", task.Name),
 		)
-		w.sink.Send(events.NewEvent(
-			events.EventTaskInterrupted,
-			task.ID,
-			statuses.StatusPending,
-			nil,
-		))
+		w.sink.Send(events.NewTaskInterrupted(task.ID))
 	case execErr != nil:
 		w.logger.Error("task execution failed",
 			zap.Int64("task_id", task.ID),
@@ -118,24 +102,14 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID in
 			zap.Error(execErr),
 		)
 		w.logResult(task, result)
-		w.sink.Send(events.NewEvent(
-			events.EventTaskFailed,
-			task.ID,
-			statuses.StatusFailed,
-			map[string]any{"error": execErr},
-		))
+		w.sink.Send(events.NewTaskFailed(task.ID, execErr))
 	default:
 		w.logger.Info("task executed successfully",
 			zap.Int64("task_id", task.ID),
 			zap.String("task_type", task.Type),
 		)
 		w.logResult(task, result)
-		w.sink.Send(events.NewEvent(
-			events.EventTaskFinished,
-			task.ID,
-			statuses.StatusSuccess,
-			nil,
-		))
+		w.sink.Send(events.NewTaskFinished(task.ID, result.Output))
 	}
 }
 

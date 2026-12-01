@@ -9,21 +9,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
-type ListFilter struct {
-	Enabled      *bool
-	Type         *string
-	StatusID     *int64
-	LastStatusID *int64
-	Limit        int
-	Offset       int
-}
-
-type ListResult struct {
-	Items []domain.Task
-	Total int64
-}
-
-func (r *TasksRepository) ListTasks(ctx context.Context, filter ListFilter) (ListResult, error) {
+func (r *TasksRepository) ListTasks(ctx context.Context, filter domain.ListFilter) (domain.ListResult, error) {
 	where, args := buildListWhere(filter)
 
 	countQuery := `SELECT COUNT(*) FROM tasks` + where
@@ -32,7 +18,7 @@ func (r *TasksRepository) ListTasks(ctx context.Context, filter ListFilter) (Lis
 
 	var total int64
 	if err := r.pool.QueryRow(opCtx, countQuery, args...).Scan(&total); err != nil {
-		return ListResult{}, fmt.Errorf("failed to count tasks: %w", err)
+		return domain.ListResult{}, fmt.Errorf("failed to count tasks: %w", err)
 	}
 
 	query := `SELECT` + taskColumns + ` FROM tasks` + where +
@@ -49,7 +35,7 @@ func (r *TasksRepository) ListTasks(ctx context.Context, filter ListFilter) (Lis
 
 	rows, err := r.pool.Query(opCtx, query, listArgs...)
 	if err != nil {
-		return ListResult{}, fmt.Errorf("failed to list tasks: %w", err)
+		return domain.ListResult{}, fmt.Errorf("failed to list tasks: %w", err)
 	}
 	defer rows.Close()
 
@@ -57,19 +43,19 @@ func (r *TasksRepository) ListTasks(ctx context.Context, filter ListFilter) (Lis
 	for rows.Next() {
 		task, err := scanTask(rows)
 		if err != nil {
-			return ListResult{}, err
+			return domain.ListResult{}, err
 		}
 		tasks = append(tasks, task)
 	}
 	if err := rows.Err(); err != nil {
 		logger.FromContext(ctx).Warn("failed to iterate pg rows")
-		return ListResult{}, fmt.Errorf("failed to iterate tasks: %w", err)
+		return domain.ListResult{}, fmt.Errorf("failed to iterate tasks: %w", err)
 	}
 
-	return ListResult{Items: tasks, Total: total}, nil
+	return domain.ListResult{Items: tasks, Total: total}, nil
 }
 
-func buildListWhere(filter ListFilter) (string, []any) {
+func buildListWhere(filter domain.ListFilter) (string, []any) {
 	clauses := make([]string, 0, 3)
 	args := make([]any, 0, 3)
 

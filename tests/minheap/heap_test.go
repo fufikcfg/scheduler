@@ -112,6 +112,30 @@ func TestTaskHeapClearAndExpireInFlight(t *testing.T) {
 	}
 }
 
+func TestTaskHeapIndexSurvivesRemoveAndUpsert(t *testing.T) {
+	h := minheap.NewTaskHeap()
+	h.Upsert(task(1, 30, "a"))
+	h.Upsert(task(2, 10, "b"))
+	h.Upsert(task(3, 20, "c"))
+
+	h.Remove(3)
+	h.Upsert(task(1, 5, "a moved"))
+
+	got := popDueIDs(t, h, 100)
+	want := []int64{1, 2}
+	if len(got) != len(want) {
+		t.Fatalf("popped %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("popped %v, want %v", got, want)
+		}
+	}
+	if h.Get(1) != nil || h.Get(3) != nil {
+		t.Fatal("popped or removed task is still indexed")
+	}
+}
+
 func TestTaskHeapRemove(t *testing.T) {
 	h := minheap.NewTaskHeap()
 	h.Upsert(task(1, 10, "a"))

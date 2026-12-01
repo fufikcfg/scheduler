@@ -7,9 +7,22 @@ import (
 
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
-	"github.com/fufikcfg/scheduler/internal/tasks/service"
+	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 	"go.uber.org/zap"
 )
+
+// TaskStateWriter — операции жизненного цикла, которые нужны обработчикам событий.
+// Конкретный *service.TasksService его удовлетворяет; пакет не импортирует service.
+type TaskStateWriter interface {
+	MarkAsStarted(ctx context.Context, taskID int64, instance string) error
+	MarkAsFinished(ctx context.Context, taskID int64) error
+	MarkAsFailed(ctx context.Context, taskID int64, errMsg string) error
+	MarkAsInterrupted(ctx context.Context, taskID int64) error
+	MarkAsUnsupported(ctx context.Context, taskID int64, errMsg string) error
+	GetTask(ctx context.Context, taskID int64) (domain.Task, error)
+	EnqueueAfterComplete(task domain.Task)
+	ReleaseInFlight(taskID int64)
+}
 
 type EventHandler interface {
 	Handle(ctx context.Context, event events.Event) error
@@ -47,35 +60,38 @@ func (r *HandlerRegistry) GetHandler(eventType events.EventType) (EventHandler, 
 }
 
 type BaseHandler struct {
-	service *service.TasksService
-	logger  *logger.Logger
+	tasks  TaskStateWriter
+	logger *logger.Logger
 }
 
-func NewBaseHandler(service *service.TasksService, logger *logger.Logger) BaseHandler {
+func NewBaseHandler(tasks TaskStateWriter, logger *logger.Logger) BaseHandler {
 	return BaseHandler{
-		service: service,
-		logger:  logger,
+		tasks:  tasks,
+		logger: logger,
 	}
 }
 
 func (h *BaseHandler) enqueueAfterComplete(ctx context.Context, taskID int64) error {
-	task, err := h.service.GetTask(ctx, taskID)
+	task, err := h.tasks.GetTask(ctx, taskID)
 	if err != nil {
 		h.logger.Error("failed to reload task after complete",
 			zap.Int64("task_id", taskID),
 			zap.Error(err),
 		)
-		h.service.ReleaseInFlight(taskID)
+		h.tasks.ReleaseInFlight(taskID)
 		return err
 	}
 
-	h.service.EnqueueAfterComplete(task)
+	h.tasks.EnqueueAfterComplete(task)
 	return nil
 }
 
 func eventError(event events.Event) string {
-	if e, ok := event.Data["error"].(error); ok {
-		return e.Error()
+	if event.Failed != nil && event.Failed.Err != nil {
+		return event.Failed.Err.Error()
+	}
+	if event.Unsupported != nil && event.Unsupported.Err != nil {
+		return event.Unsupported.Err.Error()
 	}
 	return ""
 }

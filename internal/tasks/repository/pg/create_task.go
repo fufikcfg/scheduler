@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (r *TasksRepository) CreateTask(task domain.Task) (domain.Task, bool, error) {
+func (r *TasksRepository) CreateTask(ctx context.Context, task domain.Task) (domain.Task, bool, error) {
 	now := time.Now().Unix()
 	if task.CreatedAt <= 0 {
 		task.CreatedAt = now
@@ -34,11 +34,11 @@ func (r *TasksRepository) CreateTask(task domain.Task) (domain.Task, bool, error
 		ON CONFLICT (name) DO NOTHING
 		RETURNING` + taskColumns
 
-	ctx, cancel := context.WithTimeout(context.Background(), r.pool.OpTimeout())
+	opCtx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
 	defer cancel()
 
 	row := r.pool.QueryRow(
-		ctx,
+		opCtx,
 		query,
 		task.Name,
 		task.Enabled,

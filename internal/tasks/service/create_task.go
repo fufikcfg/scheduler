@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,7 +12,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
-func (s *TasksService) CreateTask(task domain.Task) (domain.Task, bool, error) {
+func (s *TasksService) CreateTask(ctx context.Context, task domain.Task) (domain.Task, bool, error) {
 	if err := s.validateTask(task); err != nil {
 		return domain.Task{}, false, err
 	}
@@ -26,7 +27,7 @@ func (s *TasksService) CreateTask(task domain.Task) (domain.Task, bool, error) {
 		task.StatusID = int64(statuses.StatusDisabled)
 	}
 
-	created, inserted, err := s.tasksRepository.CreateTask(task)
+	created, inserted, err := s.tasksRepository.CreateTask(ctx, task)
 	if err != nil {
 		return domain.Task{}, false, fmt.Errorf("failed create task: %w", err)
 	}
