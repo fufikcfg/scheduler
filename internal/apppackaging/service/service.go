@@ -25,11 +25,6 @@ func (p *program) Start(s kservice.Service) error {
 	go func() {
 		defer close(p.done)
 		if err := app.Run(ctx); err != nil {
-			// stderr у службы никто не читает: дублируем в Windows Event Log.
-			// Сама ошибка уже записана в logs/startup.log внутри app.Run.
-			if eventLog, logErr := s.Logger(make(chan error, 1)); logErr == nil {
-				_ = eventLog.Error(fmt.Sprintf("scheduler stopped with error: %v", err))
-			}
 			fmt.Fprintf(os.Stderr, "scheduler stopped with error: %v\n", err)
 		}
 	}()

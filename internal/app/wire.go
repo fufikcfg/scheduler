@@ -46,8 +46,6 @@ func NewApp(ctx context.Context) (*App, error) {
 	runtimeLog := logBundle.Runtime
 	apiLog := logBundle.API
 
-	// Снимок конфигурации без секретов: чтобы по логу было видно,
-	// с каким конфигом процесс реально стартовал.
 	runtimeLog.Info("config loaded",
 		zap.String("app_dir", cfg.AppDir),
 		zap.String("addr", cfg.Server.ListenAddr()),
@@ -60,7 +58,9 @@ func NewApp(ctx context.Context) (*App, error) {
 
 	db, err := pool.NewConnectionPool(ctx, cfg.DB)
 	if err != nil {
-		return nil, fmt.Errorf("failed to initialize postgres connection pool: %w", err)
+		err = fmt.Errorf("failed to initialize postgres connection pool: %w", err)
+		runtimeLog.Error("startup failed", zap.Error(err))
+		return nil, err
 	}
 	closers = append(closers, db.Close)
 
@@ -71,7 +71,9 @@ func NewApp(ctx context.Context) (*App, error) {
 	registry := handler.NewHandlerRegistry()
 	tasksModule, err := tasks.NewHTTPModule(db, heap, registry, apiConfig)
 	if err != nil {
-		return nil, fmt.Errorf("failed to initialize tasks module: %w", err)
+		err = fmt.Errorf("failed to initialize tasks module: %w", err)
+		runtimeLog.Error("startup failed", zap.Error(err))
+		return nil, err
 	}
 
 	eventRegistry := obshandlers.NewHandlerRegistry(runtimeLog)

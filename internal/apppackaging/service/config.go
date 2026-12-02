@@ -1,9 +1,12 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"time"
 
+	"github.com/fufikcfg/scheduler/internal/config"
 	"github.com/fufikcfg/viperr"
 	kservice "github.com/kardianos/service"
 )
@@ -44,6 +47,23 @@ func Control(args []string) (handled bool, err error) {
 		return false, nil
 	}
 
+	action := args[0]
+	starts := action == "start" || action == "restart"
+
+	var appCfg config.Config
+	if starts {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+
+		appCfg, err = Preflight(ctx, action == "start")
+		if err != nil {
+			return true, fmt.Errorf("preflight failed: %w", err)
+		}
+		if _, err := fmt.Fprintln(os.Stdout, "preflight ok"); err != nil {
+			return true, err
+		}
+	}
+
 	cfg, err := NewConfig()
 	if err != nil {
 		return true, err
@@ -54,11 +74,17 @@ func Control(args []string) (handled bool, err error) {
 		return true, fmt.Errorf("create service: %w", err)
 	}
 
-	if err := kservice.Control(s, args[0]); err != nil {
-		return true, fmt.Errorf("service %s failed: %w (valid actions: %q)", args[0], err, kservice.ControlAction)
+	if err := kservice.Control(s, action); err != nil {
+		return true, fmt.Errorf("service %s failed: %w (valid actions: %q)", action, err, kservice.ControlAction)
 	}
 
-	if _, err := fmt.Fprintf(os.Stdout, "service %s ok\n", args[0]); err != nil {
+	if starts {
+		if err := waitRunning(s, appCfg); err != nil {
+			return true, err
+		}
+	}
+
+	if _, err := fmt.Fprintf(os.Stdout, "service %s ok\n", action); err != nil {
 		return true, err
 	}
 	return true, nil

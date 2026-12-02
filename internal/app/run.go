@@ -6,17 +6,12 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-
-	"github.com/fufikcfg/scheduler/internal/logger"
 )
 
 func Run(ctx context.Context) error {
 	application, err := NewApp(ctx)
 	if err != nil {
-		err = fmt.Errorf("failed to initialize scheduler app: %w", err)
-		// В режиме службы stderr никто не увидит — дублируем в startup.log.
-		logger.LogStartupError(err)
-		return err
+		return fmt.Errorf("failed to initialize scheduler app: %w", err)
 	}
 	defer application.Close()
 
