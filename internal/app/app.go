@@ -28,6 +28,10 @@ type App struct {
 }
 
 func (a *App) Run(ctx context.Context) error {
+	if err := a.server.Listen(); err != nil {
+		return err
+	}
+
 	a.started.Store(true)
 	go a.observer.Listen()
 	go a.syncLoop.Start(ctx)

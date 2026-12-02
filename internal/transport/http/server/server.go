@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"time"
 
@@ -18,6 +19,7 @@ type Server struct {
 	logger          *logger.Logger
 	router          *Router
 	server          *http.Server
+	listener        net.Listener
 	shutdownTimeout time.Duration
 }
 
@@ -56,7 +58,22 @@ func (s *Server) APIConfig() APIConfig {
 	return s.apiConfig
 }
 
+func (s *Server) Listen() error {
+	ln, err := net.Listen("tcp", s.server.Addr)
+	if err != nil {
+		return fmt.Errorf("failed to start server: %w", err)
+	}
+	s.listener = ln
+	return nil
+}
+
 func (s *Server) Run(ctx context.Context) error {
+	if s.listener == nil {
+		if err := s.Listen(); err != nil {
+			return err
+		}
+	}
+
 	go func() {
 		<-ctx.Done()
 		s.logger.Info("shutting down server")
@@ -73,7 +90,7 @@ func (s *Server) Run(ctx context.Context) error {
 		zap.String("addr", s.server.Addr),
 		zap.Int("routes", len(s.router.Routes())),
 	)
-	if err := s.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := s.server.Serve(s.listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("failed to start server: %w", err)
 	}
 	return nil
