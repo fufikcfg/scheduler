@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/fufikcfg/scheduler/internal/tasks/transport/cli"
+	"github.com/fufikcfg/scheduler/internal/transport/http/middleware"
 )
 
 func TestBaseURL(t *testing.T) {
@@ -38,11 +39,12 @@ func TestBaseURL(t *testing.T) {
 }
 
 func TestClientRunTask(t *testing.T) {
-	var gotToken, gotPath, gotMethod string
+	var gotToken, gotPath, gotMethod, gotClient string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotToken = r.Header.Get("X-PRIVATE-TOKEN")
 		gotPath = r.URL.Path
 		gotMethod = r.Method
+		gotClient = r.Header.Get(middleware.ClientHeader)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = io.WriteString(w, `{"status":"success","data":{"id":"12","status":"PENDING"}}`)
@@ -55,6 +57,9 @@ func TestClientRunTask(t *testing.T) {
 	}
 	if gotMethod != http.MethodPost || gotPath != "/api/v1/tasks/12/run" || gotToken != "secret" {
 		t.Fatalf("request = %s %s token %q", gotMethod, gotPath, gotToken)
+	}
+	if gotClient != "cli" {
+		t.Fatalf("client header = %q, want %q", gotClient, "cli")
 	}
 	if !strings.Contains(string(data), `"id":"12"`) {
 		t.Fatalf("data = %s", data)

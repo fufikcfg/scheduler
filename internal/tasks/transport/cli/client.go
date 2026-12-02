@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/config"
+	"github.com/fufikcfg/scheduler/internal/transport/http/middleware"
 )
 
 const responseLimit = 4 << 20
@@ -143,6 +144,8 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		return nil, fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("X-PRIVATE-TOKEN", c.token)
+	req.Header.Set("User-Agent", "scheduler-cli")
+	req.Header.Set(middleware.ClientHeader, "cli")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

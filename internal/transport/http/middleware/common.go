@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/ctxkey"
@@ -16,6 +17,8 @@ import (
 
 const (
 	RequestIDHeader string = "X-Request-ID"
+	// ClientHeader помечает источник запроса (cli и т.п.), попадает в access-лог.
+	ClientHeader string = "X-Scheduler-Client"
 )
 
 type Middleware func(http.Handler) http.Handler
@@ -70,6 +73,7 @@ func Logger(log *logger.Logger) Middleware {
 					zap.String("method", r.Method),
 					zap.String("path", r.URL.Path),
 					zap.String("addr", r.RemoteAddr),
+					zap.String("client", requestClient(r)),
 					zap.Int("status", ww.Status()),
 					zap.Int("bytes", ww.BytesWritten()),
 					zap.Duration("duration", time.Since(start)),
@@ -89,6 +93,15 @@ func Logger(log *logger.Logger) Middleware {
 			next.ServeHTTP(ww, r.WithContext(ctx))
 		})
 	}
+}
+
+// requestClient возвращает метку источника запроса для access-лога:
+// значение X-Scheduler-Client, либо "api", если заголовка нет.
+func requestClient(r *http.Request) string {
+	if client := strings.TrimSpace(r.Header.Get(ClientHeader)); client != "" {
+		return client
+	}
+	return "api"
 }
 
 func Recoverer(log *logger.Logger) Middleware {

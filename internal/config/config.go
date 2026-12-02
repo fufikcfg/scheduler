@@ -20,7 +20,7 @@ type Config struct {
 }
 
 type AppConfig struct {
-	Key            string        `config:"APP_KEY"`
+	Key            string        `config:"APP_KEY" validate:"required,notblank"`
 	AllowIP        string        `config:"APP_ALLOW_IP"`
 	Name           string        `config:"APP_NAME,default=scheduler" validate:"notblank,dns_rfc1035_label"`
 	SyncLoop       time.Duration `config:"APP_SYNC_LOOP" validate:"required,mindur=1s"`

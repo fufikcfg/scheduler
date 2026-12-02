@@ -18,6 +18,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/transport/http/middleware"
 	"github.com/fufikcfg/scheduler/internal/transport/http/server"
 	"github.com/fufikcfg/scheduler/internal/workers"
+	"go.uber.org/zap"
 )
 
 func NewApp(ctx context.Context) (*App, error) {
@@ -44,6 +45,18 @@ func NewApp(ctx context.Context) (*App, error) {
 	closers = append(closers, logBundle.Close)
 	runtimeLog := logBundle.Runtime
 	apiLog := logBundle.API
+
+	// Снимок конфигурации без секретов: чтобы по логу было видно,
+	// с каким конфигом процесс реально стартовал.
+	runtimeLog.Info("config loaded",
+		zap.String("app_dir", cfg.AppDir),
+		zap.String("addr", cfg.Server.ListenAddr()),
+		zap.String("db", cfg.DB.Host+":"+cfg.DB.Port+"/"+cfg.DB.Database),
+		zap.String("db_user", cfg.DB.User),
+		zap.Duration("sync_loop", cfg.App.SyncLoop),
+		zap.Int("worker_limit", cfg.App.WorkerLimit),
+		zap.String("log_level", cfg.Logger.Level),
+	)
 
 	db, err := pool.NewConnectionPool(ctx, cfg.DB)
 	if err != nil {
