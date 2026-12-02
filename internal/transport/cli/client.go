@@ -19,6 +19,8 @@ import (
 
 const responseLimit = 4 << 20
 
+// Client — транспортный HTTP-клиент CLI до API запущенного планировщика.
+// Ничего не знает про конкретные эндпоинты: их собирают пакеты модулей.
 type Client struct {
 	baseURL string
 	token   string
@@ -42,6 +44,15 @@ func (e *APIError) Error() string {
 		fmt.Fprintf(&b, "\n%s: %s", field.Name, field.Message)
 	}
 	return b.String()
+}
+
+// LoadClientFromConfig — ClientLoader по умолчанию: адрес и токен из конфига.
+func LoadClientFromConfig() (*Client, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, err
+	}
+	return NewClientFromConfig(cfg)
 }
 
 func NewClientFromConfig(cfg config.Config) (*Client, error) {
@@ -92,39 +103,8 @@ func BaseURL(listenAddr string) (string, error) {
 	return "http://" + net.JoinHostPort(host, port), nil
 }
 
-func (c *Client) ListTasks(ctx context.Context, query url.Values) (json.RawMessage, error) {
-	return c.do(ctx, http.MethodGet, "/tasks", query, nil)
-}
-
-func (c *Client) GetTask(ctx context.Context, id string, query url.Values) (json.RawMessage, error) {
-	return c.do(ctx, http.MethodGet, "/tasks/"+url.PathEscape(id), query, nil)
-}
-
-func (c *Client) CreateTask(ctx context.Context, body any) (json.RawMessage, error) {
-	return c.do(ctx, http.MethodPost, "/tasks", nil, body)
-}
-
-func (c *Client) UpdateTask(ctx context.Context, id string, body any) (json.RawMessage, error) {
-	return c.do(ctx, http.MethodPut, "/tasks/"+url.PathEscape(id), nil, body)
-}
-
-func (c *Client) DeleteTask(ctx context.Context, id string) (json.RawMessage, error) {
-	return c.do(ctx, http.MethodDelete, "/tasks/"+url.PathEscape(id), nil, nil)
-}
-
-func (c *Client) EnableTask(ctx context.Context, id string) (json.RawMessage, error) {
-	return c.do(ctx, http.MethodPost, "/tasks/"+url.PathEscape(id)+"/enable", nil, nil)
-}
-
-func (c *Client) DisableTask(ctx context.Context, id string) (json.RawMessage, error) {
-	return c.do(ctx, http.MethodPost, "/tasks/"+url.PathEscape(id)+"/disable", nil, nil)
-}
-
-func (c *Client) RunTask(ctx context.Context, id string) (json.RawMessage, error) {
-	return c.do(ctx, http.MethodPost, "/tasks/"+url.PathEscape(id)+"/run", nil, nil)
-}
-
-func (c *Client) do(ctx context.Context, method, path string, query url.Values, body any) (json.RawMessage, error) {
+// Do выполняет запрос к /api/v1<path> и разбирает конверт ответа.
+func (c *Client) Do(ctx context.Context, method, path string, query url.Values, body any) (json.RawMessage, error) {
 	var reader io.Reader
 	if body != nil {
 		payload, err := json.Marshal(body)

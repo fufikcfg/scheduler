@@ -10,51 +10,23 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fufikcfg/scheduler/internal/config"
 	"github.com/fufikcfg/scheduler/internal/tasks/transport"
+	basecli "github.com/fufikcfg/scheduler/internal/transport/cli"
 	"github.com/spf13/cobra"
 )
-
-type ClientLoader func() (*Client, error)
 
 func HandleArgs(args []string) (bool, error) {
 	if len(args) == 0 || args[0] != "task" {
 		return false, nil
 	}
-	return true, Execute(args, os.Stdout, os.Stderr, clientFromConfig)
+	return true, Execute(args, os.Stdout, os.Stderr, basecli.LoadClientFromConfig)
 }
 
-func Execute(args []string, stdout, stderr io.Writer, load ClientLoader) error {
-	root := newRoot(load)
-	root.SetArgs(args)
-	root.SetOut(stdout)
-	root.SetErr(stderr)
-	return root.Execute()
+func Execute(args []string, stdout, stderr io.Writer, load basecli.ClientLoader) error {
+	return basecli.Execute(args, stdout, stderr, load, Commands(load))
 }
 
-func clientFromConfig() (*Client, error) {
-	cfg, err := config.Load()
-	if err != nil {
-		return nil, err
-	}
-	return NewClientFromConfig(cfg)
-}
-
-func newRoot(load ClientLoader) *cobra.Command {
-	root := &cobra.Command{
-		Use:           "scheduler",
-		SilenceErrors: true,
-		SilenceUsage:  true,
-		CompletionOptions: cobra.CompletionOptions{
-			DisableDefaultCmd: true,
-		},
-	}
-	root.SetHelpCommand(&cobra.Command{Hidden: true})
-	root.AddCommand(newTaskCmd(load))
-	return root
-}
-
-func newTaskCmd(load ClientLoader) *cobra.Command {
+func Commands(load basecli.ClientLoader) *cobra.Command {
 	task := &cobra.Command{
 		Use:   "task",
 		Short: "Call the running scheduler HTTP API",
@@ -76,7 +48,7 @@ func newTaskCmd(load ClientLoader) *cobra.Command {
 	return task
 }
 
-func newListCmd(load ClientLoader) *cobra.Command {
+func newListCmd(load basecli.ClientLoader) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "GET /api/v1/tasks",
@@ -86,7 +58,7 @@ func newListCmd(load ClientLoader) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return call(load, cmd, func(client *Client) (json.RawMessage, error) {
+			return call(load, cmd, func(client api) (json.RawMessage, error) {
 				return client.ListTasks(cmd.Context(), query)
 			})
 		},
@@ -100,7 +72,7 @@ func newListCmd(load ClientLoader) *cobra.Command {
 	return cmd
 }
 
-func newGetCmd(load ClientLoader) *cobra.Command {
+func newGetCmd(load basecli.ClientLoader) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get <id>",
 		Short: "GET /api/v1/tasks/{id}",
@@ -118,7 +90,7 @@ func newGetCmd(load ClientLoader) *cobra.Command {
 				}
 				query.Set("fields", fields)
 			}
-			return call(load, cmd, func(client *Client) (json.RawMessage, error) {
+			return call(load, cmd, func(client api) (json.RawMessage, error) {
 				return client.GetTask(cmd.Context(), id, query)
 			})
 		},
@@ -127,7 +99,7 @@ func newGetCmd(load ClientLoader) *cobra.Command {
 	return cmd
 }
 
-func newCreateCmd(load ClientLoader) *cobra.Command {
+func newCreateCmd(load basecli.ClientLoader) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "POST /api/v1/tasks",
@@ -160,7 +132,7 @@ func newCreateCmd(load ClientLoader) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return call(load, cmd, func(client *Client) (json.RawMessage, error) {
+			return call(load, cmd, func(client api) (json.RawMessage, error) {
 				return client.CreateTask(cmd.Context(), transport.CreateTaskRequest{
 					Name:        name,
 					Type:        taskType,
@@ -176,11 +148,11 @@ func newCreateCmd(load ClientLoader) *cobra.Command {
 	cmd.Flags().String("config", "", "task config JSON object")
 	cmd.Flags().Int64("interval", 0, "interval seconds; 0 runs once")
 	cmd.Flags().Bool("enabled", true, "schedule the task")
-	mustMarkRequired(cmd, "name", "type", "config")
+	basecli.MustMarkRequired(cmd, "name", "type", "config")
 	return cmd
 }
 
-func newUpdateCmd(load ClientLoader) *cobra.Command {
+func newUpdateCmd(load basecli.ClientLoader) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update <id>",
 		Short: "PUT /api/v1/tasks/{id}",
@@ -194,7 +166,7 @@ func newUpdateCmd(load ClientLoader) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return call(load, cmd, func(client *Client) (json.RawMessage, error) {
+			return call(load, cmd, func(client api) (json.RawMessage, error) {
 				return client.UpdateTask(cmd.Context(), id, body)
 			})
 		},
@@ -207,33 +179,33 @@ func newUpdateCmd(load ClientLoader) *cobra.Command {
 	return cmd
 }
 
-func newDeleteCmd(load ClientLoader) *cobra.Command {
-	return newIDCmd(load, "delete", "DELETE /api/v1/tasks/{id}", func(client *Client, cmd *cobra.Command, id string) (json.RawMessage, error) {
+func newDeleteCmd(load basecli.ClientLoader) *cobra.Command {
+	return newIDCmd(load, "delete", "DELETE /api/v1/tasks/{id}", func(client api, cmd *cobra.Command, id string) (json.RawMessage, error) {
 		return client.DeleteTask(cmd.Context(), id)
 	})
 }
 
-func newEnableCmd(load ClientLoader) *cobra.Command {
-	return newIDCmd(load, "enable", "POST /api/v1/tasks/{id}/enable", func(client *Client, cmd *cobra.Command, id string) (json.RawMessage, error) {
+func newEnableCmd(load basecli.ClientLoader) *cobra.Command {
+	return newIDCmd(load, "enable", "POST /api/v1/tasks/{id}/enable", func(client api, cmd *cobra.Command, id string) (json.RawMessage, error) {
 		return client.EnableTask(cmd.Context(), id)
 	})
 }
 
-func newDisableCmd(load ClientLoader) *cobra.Command {
-	return newIDCmd(load, "disable", "POST /api/v1/tasks/{id}/disable", func(client *Client, cmd *cobra.Command, id string) (json.RawMessage, error) {
+func newDisableCmd(load basecli.ClientLoader) *cobra.Command {
+	return newIDCmd(load, "disable", "POST /api/v1/tasks/{id}/disable", func(client api, cmd *cobra.Command, id string) (json.RawMessage, error) {
 		return client.DisableTask(cmd.Context(), id)
 	})
 }
 
-func newRunCmd(load ClientLoader) *cobra.Command {
-	return newIDCmd(load, "run", "POST /api/v1/tasks/{id}/run", func(client *Client, cmd *cobra.Command, id string) (json.RawMessage, error) {
+func newRunCmd(load basecli.ClientLoader) *cobra.Command {
+	return newIDCmd(load, "run", "POST /api/v1/tasks/{id}/run", func(client api, cmd *cobra.Command, id string) (json.RawMessage, error) {
 		return client.RunTask(cmd.Context(), id)
 	})
 }
 
-type idAction func(client *Client, cmd *cobra.Command, id string) (json.RawMessage, error)
+type idAction func(client api, cmd *cobra.Command, id string) (json.RawMessage, error)
 
-func newIDCmd(load ClientLoader, use, short string, action idAction) *cobra.Command {
+func newIDCmd(load basecli.ClientLoader, use, short string, action idAction) *cobra.Command {
 	return &cobra.Command{
 		Use:   use + " <id>",
 		Short: short,
@@ -243,23 +215,11 @@ func newIDCmd(load ClientLoader, use, short string, action idAction) *cobra.Comm
 			if err != nil {
 				return err
 			}
-			return call(load, cmd, func(client *Client) (json.RawMessage, error) {
+			return call(load, cmd, func(client api) (json.RawMessage, error) {
 				return action(client, cmd, id)
 			})
 		},
 	}
-}
-
-func call(load ClientLoader, cmd *cobra.Command, fn func(*Client) (json.RawMessage, error)) error {
-	client, err := load()
-	if err != nil {
-		return err
-	}
-	data, err := fn(client)
-	if err != nil {
-		return err
-	}
-	return writeJSON(cmd.OutOrStdout(), data)
 }
 
 func updateBodyFromFlags(cmd *cobra.Command) (transport.UpdateTaskRequest, error) {
@@ -387,28 +347,4 @@ func parseConfig(raw string) (json.RawMessage, error) {
 		return nil, errors.New("config must be a JSON object")
 	}
 	return json.RawMessage(raw), nil
-}
-
-func writeJSON(w io.Writer, raw json.RawMessage) error {
-	var decoded any
-	if err := json.Unmarshal(raw, &decoded); err != nil {
-		return fmt.Errorf("format response: %w", err)
-	}
-	encoded, err := json.MarshalIndent(decoded, "", "  ")
-	if err != nil {
-		return fmt.Errorf("format response: %w", err)
-	}
-	encoded = append(encoded, '\n')
-	if _, err := w.Write(encoded); err != nil {
-		return err
-	}
-	return nil
-}
-
-func mustMarkRequired(cmd *cobra.Command, names ...string) {
-	for _, name := range names {
-		if err := cmd.MarkFlagRequired(name); err != nil {
-			panic(err)
-		}
-	}
 }

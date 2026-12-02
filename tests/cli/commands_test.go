@@ -7,15 +7,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fufikcfg/scheduler/internal/tasks/transport/cli"
+	taskcli "github.com/fufikcfg/scheduler/internal/tasks/transport/cli"
+	basecli "github.com/fufikcfg/scheduler/internal/transport/cli"
 )
 
 func TestHandleArgsIgnoresOtherCommands(t *testing.T) {
-	handled, err := cli.HandleArgs(nil)
+	handled, err := taskcli.HandleArgs(nil)
 	if handled || err != nil {
 		t.Fatalf("nil args handled=%v err=%v", handled, err)
 	}
-	handled, err = cli.HandleArgs([]string{"migrate", "up"})
+	handled, err = taskcli.HandleArgs([]string{"migrate", "up"})
 	if handled || err != nil {
 		t.Fatalf("migrate handled=%v err=%v", handled, err)
 	}
@@ -31,8 +32,8 @@ func TestTaskListCallsAPI(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	var out strings.Builder
-	err := cli.Execute([]string{"task", "list", "--enabled=true", "--status", "failed", "--limit", "20"}, &out, &out, func() (*cli.Client, error) {
-		return cli.NewClient(srv.URL, "secret"), nil
+	err := taskcli.Execute([]string{"task", "list", "--enabled=true", "--status", "failed", "--limit", "20"}, &out, &out, func() (*basecli.Client, error) {
+		return basecli.NewClient(srv.URL, "secret"), nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -58,15 +59,15 @@ func TestTaskCreateSendsBody(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	err := cli.Execute([]string{
+	err := taskcli.Execute([]string{
 		"task", "create",
 		"--name", "echo-job",
 		"--type", "shell",
 		"--interval", "30",
 		"--enabled=false",
 		"--config", `{"command":"echo","args":["hi"]}`,
-	}, io.Discard, io.Discard, func() (*cli.Client, error) {
-		return cli.NewClient(srv.URL, "secret"), nil
+	}, io.Discard, io.Discard, func() (*basecli.Client, error) {
+		return basecli.NewClient(srv.URL, "secret"), nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +80,7 @@ func TestTaskCreateSendsBody(t *testing.T) {
 }
 
 func TestTaskUpdateRequiresAFlag(t *testing.T) {
-	err := cli.Execute([]string{"task", "update", "4"}, io.Discard, io.Discard, func() (*cli.Client, error) {
+	err := taskcli.Execute([]string{"task", "update", "4"}, io.Discard, io.Discard, func() (*basecli.Client, error) {
 		t.Fatal("client should not be created")
 		return nil, nil
 	})

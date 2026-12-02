@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fufikcfg/scheduler/internal/tasks/transport/cli"
+	basecli "github.com/fufikcfg/scheduler/internal/transport/cli"
 	"github.com/fufikcfg/scheduler/internal/transport/http/middleware"
 )
 
@@ -24,7 +24,7 @@ func TestBaseURL(t *testing.T) {
 		{in: "http://localhost:8080/ignored", want: "http://localhost:8080"},
 	}
 	for _, tt := range tests {
-		got, err := cli.BaseURL(tt.in)
+		got, err := basecli.BaseURL(tt.in)
 		if err != nil {
 			t.Fatalf("BaseURL(%q) error = %v", tt.in, err)
 		}
@@ -33,12 +33,12 @@ func TestBaseURL(t *testing.T) {
 		}
 	}
 
-	if _, err := cli.BaseURL(""); err == nil {
+	if _, err := basecli.BaseURL(""); err == nil {
 		t.Fatal("empty address returned nil error")
 	}
 }
 
-func TestClientRunTask(t *testing.T) {
+func TestClientDo(t *testing.T) {
 	var gotToken, gotPath, gotMethod, gotClient string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotToken = r.Header.Get("X-PRIVATE-TOKEN")
@@ -51,7 +51,7 @@ func TestClientRunTask(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	data, err := cli.NewClient(srv.URL, "secret").RunTask(context.Background(), "12")
+	data, err := basecli.NewClient(srv.URL, "secret").Do(context.Background(), http.MethodPost, "/tasks/12/run", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,8 +74,8 @@ func TestClientAPIError(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := cli.NewClient(srv.URL, "secret").RunTask(context.Background(), "12")
-	var apiErr *cli.APIError
+	_, err := basecli.NewClient(srv.URL, "secret").Do(context.Background(), http.MethodPost, "/tasks/12/run", nil, nil)
+	var apiErr *basecli.APIError
 	if !errors.As(err, &apiErr) {
 		t.Fatalf("err = %v", err)
 	}
