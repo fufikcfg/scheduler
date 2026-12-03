@@ -6,7 +6,7 @@ import (
 	"os"
 
 	"github.com/fufikcfg/scheduler/internal/app"
-	"github.com/fufikcfg/scheduler/internal/apppackaging/service"
+	"github.com/fufikcfg/scheduler/internal/launcher/service"
 )
 
 func Main() error {

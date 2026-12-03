@@ -1,4 +1,4 @@
-package migrate
+package cli
 
 import (
 	"database/sql"
@@ -15,7 +15,7 @@ const (
 	seedTable   = "goose_seed_version"
 )
 
-func Run(args []string) error {
+func runMigrate(args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("usage: migrate up")
 	}

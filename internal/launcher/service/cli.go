@@ -1,15 +1,15 @@
 package service
 
 import (
-	"github.com/fufikcfg/scheduler/internal/migrate"
 	taskcli "github.com/fufikcfg/scheduler/internal/tasks/transport/cli"
+	"github.com/fufikcfg/scheduler/internal/transport/cli"
 )
 
 func HandleCLI(args []string) (bool, error) {
 	if handled, err := taskcli.HandleArgs(args); handled {
 		return true, err
 	}
-	if handled, err := migrate.HandleArgs(args); handled {
+	if handled, err := cli.HandleArgs(args); handled {
 		return true, err
 	}
 	if handled, err := Control(args); handled {
