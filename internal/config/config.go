@@ -33,6 +33,7 @@ type AppConfig struct {
 	ShutdownGrace  time.Duration `config:"APP_SHUTDOWN_GRACE,default=30s" validate:"nonneg"`
 	// AllowShellTasks включает исполнитель shell (удалённый запуск команд).
 	// По умолчанию выключен: задачи с type=shell не создаются и не исполняются.
+	//
 	// Deprecated: действует, только пока не задан APP_EXECUTORS_ALLOWED.
 	AllowShellTasks bool `config:"APP_ALLOW_SHELL_TASKS"`
 	// ExecutorsAllowedRaw — JSON-строка APP_EXECUTORS_ALLOWED: мапа

@@ -127,6 +127,7 @@ func registerExecutors(registry *executor.Registry, app config.AppConfig, log *l
 	if app.ExecutorsAllowedSet {
 		types = registerByPolicy(registry, app.ExecutorsAllowed, log)
 	} else {
+		//nolint:staticcheck // SA1019: AllowShellTasks deprecated, но читаем его ради обратной совместимости, пока не задан APP_EXECUTORS_ALLOWED.
 		if app.AllowShellTasks {
 			registry.Register("shell", executor.NewShellExecutor())
 			types = append(types, "shell")

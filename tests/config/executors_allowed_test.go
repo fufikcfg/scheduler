@@ -89,6 +89,7 @@ func TestExecutorsAllowedAbsentFallsBack(t *testing.T) {
 	if cfg.App.ExecutorsAllowedSet {
 		t.Fatal("ExecutorsAllowedSet = true, want false when the option is absent")
 	}
+	//nolint:staticcheck // SA1019: тест сознательно проверяет дефолт deprecated-поля AllowShellTasks.
 	if cfg.App.AllowShellTasks {
 		t.Fatal("AllowShellTasks = true, want default false")
 	}

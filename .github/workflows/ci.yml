@@ -30,6 +30,25 @@ jobs:
           go vet ./...
           go vet -tags service ./...
 
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      # Конфиг .golangci.yml линтует с build-тегом service.
+      - name: golangci-lint (service tag)
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15
+
+      # Второй прогон без тегов: покрывает файлы за //go:build !service.
+      - name: golangci-lint (default build)
+        run: golangci-lint run --build-tags= ./...
+
   build:
     runs-on: ubuntu-latest
     steps:

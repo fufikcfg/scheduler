@@ -250,6 +250,15 @@ DATABASE_URL="postgres://postgres1:postgres1@localhost:5432/scheduler_test?sslmo
   go test -race ./tests/integration/ ./tests/httpapi/
 ```
 
+## Линт
+
+```bash
+make lint    # golangci-lint run ./... (конфиг .golangci.yml, build-тег service)
+golangci-lint run --build-tags= ./...   # вариант без тегов (код за //go:build !service)
+```
+
+Линтеры: дефолтный набор golangci-lint v2 (`errcheck`, `govet`, `staticcheck`, `ineffassign`, `unused`) + `gocritic` и `revive`. Бинарь ставится через `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest`; в CI — `golangci/golangci-lint-action@v9` (оба варианта тегов).
+
 ## Документация
 
 - [docs/README.md](docs/README.md) — карта всей документации
