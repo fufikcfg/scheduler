@@ -236,7 +236,7 @@ docker compose --profile app up -d --build # PostgreSQL + приложение (
 make test    # то же самое: go test ./...
 ```
 
-`tests/` — три уровня (см. `docs/REFACTORING.md` §8):
+`tests/` — три уровня:
 
 - чистые функции и сервис с заглушками (`tests/schedule`, `tests/service`, `tests/workers`, …) — БД не нужна;
 - `tests/httpapi` — HTTP end-to-end через `httptest`: реальные роутер, middleware и сервис, репозиторий замокан в памяти;
