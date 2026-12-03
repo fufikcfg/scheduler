@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fufikcfg/scheduler/internal/tasks/executor"
 	"github.com/fufikcfg/viperr"
 )
 
@@ -32,7 +33,16 @@ type AppConfig struct {
 	ShutdownGrace  time.Duration `config:"APP_SHUTDOWN_GRACE,default=30s" validate:"nonneg"`
 	// AllowShellTasks включает исполнитель shell (удалённый запуск команд).
 	// По умолчанию выключен: задачи с type=shell не создаются и не исполняются.
+	// Deprecated: действует, только пока не задан APP_EXECUTORS_ALLOWED.
 	AllowShellTasks bool `config:"APP_ALLOW_SHELL_TASKS"`
+	// ExecutorsAllowedRaw — JSON-строка APP_EXECUTORS_ALLOWED: мапа
+	// разрешённых типов исполнителей и их ограничений (см. docs/CONFIGURATION.md).
+	ExecutorsAllowedRaw string `config:"APP_EXECUTORS_ALLOWED"`
+	// ExecutorsAllowed — разобранная политика; имеет смысл, когда
+	// ExecutorsAllowedSet=true. Пустая строка в источнике = "не задано"
+	// (fallback на AllowShellTasks); "{}" = задано и разрешено всё.
+	ExecutorsAllowed    executor.ExecutorsPolicy
+	ExecutorsAllowedSet bool
 }
 
 type DBConfig struct {
@@ -79,6 +89,13 @@ func Load() (Config, error) {
 }
 
 func (c *AppConfig) Normalize() error {
+	if err := c.normalizeAPIMaxLimit(); err != nil {
+		return err
+	}
+	return c.normalizeExecutorsAllowed()
+}
+
+func (c *AppConfig) normalizeAPIMaxLimit() error {
 	raw := strings.TrimSpace(c.APIMaxLimitRaw)
 	if raw == "" {
 		c.APIMaxLimit = 0
@@ -89,6 +106,16 @@ func (c *AppConfig) Normalize() error {
 		return fmt.Errorf("APP_API_MAX_LIMIT: invalid int %q", raw)
 	}
 	c.APIMaxLimit = n
+	return nil
+}
+
+func (c *AppConfig) normalizeExecutorsAllowed() error {
+	policy, set, err := executor.ParseExecutorsPolicy(c.ExecutorsAllowedRaw)
+	if err != nil {
+		return fmt.Errorf("APP_EXECUTORS_ALLOWED: %w", err)
+	}
+	c.ExecutorsAllowed = policy
+	c.ExecutorsAllowedSet = set
 	return nil
 }
 
@@ -104,7 +131,6 @@ func (c *LoggerConfig) Normalize() error {
 	return nil
 }
 
-// MaxAge — срок хранения лог-файлов; 0 — без ограничения.
 func (c LoggerConfig) MaxAge() time.Duration {
 	if c.MaxAgeDays <= 0 {
 		return 0

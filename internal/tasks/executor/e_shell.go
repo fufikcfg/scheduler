@@ -17,15 +17,27 @@ type ShellConfig struct {
 	Timeout int      `json:"timeout_seconds,omitempty"`
 }
 
-type ShellExecutor struct{}
+type ShellExecutor struct {
+	limits Limits
+}
 
-func NewShellExecutor() *ShellExecutor {
-	return &ShellExecutor{}
+// NewShellExecutor создаёт исполнитель. Необязательный аргумент —
+// ограничения из APP_EXECUTORS_ALLOWED (executor.Limits); без аргумента
+// или с нулевым значением ограничений нет.
+func NewShellExecutor(limits ...Limits) *ShellExecutor {
+	h := &ShellExecutor{}
+	if len(limits) > 0 {
+		h.limits = limits[0]
+	}
+	return h
 }
 
 func (h *ShellExecutor) ValidateConfig(config *string) error {
-	_, err := parseShellConfig(config)
-	return err
+	cfg, err := parseShellConfig(config)
+	if err != nil {
+		return err
+	}
+	return h.limits.validateShellConfig(cfg)
 }
 
 func parseShellConfig(config *string) (ShellConfig, error) {

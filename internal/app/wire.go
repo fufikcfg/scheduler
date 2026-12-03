@@ -49,8 +49,6 @@ func NewApp(ctx context.Context) (*App, error) {
 	runtimeLog.Info("config loaded",
 		zap.String("app_dir", cfg.AppDir),
 		zap.String("addr", cfg.Server.ListenAddr()),
-		zap.String("db", cfg.DB.Host+":"+cfg.DB.Port+"/"+cfg.DB.Database),
-		zap.String("db_user", cfg.DB.User),
 		zap.Duration("sync_loop", cfg.App.SyncLoop),
 		zap.Int("worker_limit", cfg.App.WorkerLimit),
 		zap.String("log_level", cfg.Logger.Level),
@@ -69,6 +67,8 @@ func NewApp(ctx context.Context) (*App, error) {
 	jobs := make(chan *domain.Task, cfg.App.JobBuffer)
 
 	registry := executor.NewRegistry()
+	registerExecutors(registry, cfg.App, runtimeLog)
+
 	tasksModule, err := tasks.NewHTTPModule(db, heap, registry, apiConfig)
 	if err != nil {
 		err = fmt.Errorf("failed to initialize tasks module: %w", err)
@@ -83,13 +83,6 @@ func NewApp(ctx context.Context) (*App, error) {
 	eventRegistry.Register(events.EventTaskInterrupted, lifecycle.NewTaskInterruptedHandler(tasksModule.Service, runtimeLog))
 	eventRegistry.Register(events.EventTaskUnsupported, lifecycle.NewTaskUnsupportedHandler(tasksModule.Service, runtimeLog))
 	bus := events.NewBus(eventRegistry, runtimeLog)
-
-	if cfg.App.AllowShellTasks {
-		registry.Register("shell", executor.NewShellExecutor())
-	} else {
-		runtimeLog.Info("shell executor is disabled (set APP_ALLOW_SHELL_TASKS=true to enable)")
-	}
-	registry.Register("http", executor.NewHTTPExecutor())
 
 	httpServer := server.NewServer(
 		cfg.Server,
@@ -114,6 +107,42 @@ func NewApp(ctx context.Context) (*App, error) {
 	}
 	ok = true
 	return application, nil
+}
+
+// registerExecutors регистрирует исполнителей по APP_EXECUTORS_ALLOWED;
+// если опция не задана — по устаревшему флагу APP_ALLOW_SHELL_TASKS
+// (обратная совместимость). Тип, отсутствующий в непустой политике,
+// не регистрируется: такую задачу нельзя создать, а существующие
+// получают task_unsupported.
+func registerExecutors(registry *executor.Registry, app config.AppConfig, log *logger.Logger) {
+	if app.ExecutorsAllowedSet {
+		registerByPolicy(registry, app.ExecutorsAllowed, log)
+		return
+	}
+	if app.AllowShellTasks {
+		registry.Register("shell", executor.NewShellExecutor())
+		log.Info("shell executor registered (APP_ALLOW_SHELL_TASKS is deprecated, use APP_EXECUTORS_ALLOWED)")
+	} else {
+		log.Info("shell executor is disabled (set APP_EXECUTORS_ALLOWED or APP_ALLOW_SHELL_TASKS=true to enable)")
+	}
+	registry.Register("http", executor.NewHTTPExecutor())
+}
+
+func registerByPolicy(registry *executor.Registry, policy executor.ExecutorsPolicy, log *logger.Logger) {
+	if limits, ok := policy.Lookup("shell"); ok {
+		registry.Register("shell", executor.NewShellExecutor(limits))
+		log.Info("shell executor registered",
+			zap.Strings("allowed_commands", limits.Command),
+			zap.Strings("allowed_work_dirs", limits.WorkDir),
+		)
+	} else {
+		log.Info("shell executor is disabled by APP_EXECUTORS_ALLOWED")
+	}
+	if _, ok := policy.Lookup("http"); ok {
+		registry.Register("http", executor.NewHTTPExecutor())
+	} else {
+		log.Info("http executor is disabled by APP_EXECUTORS_ALLOWED")
+	}
 }
 
 // GracefulStopTimeout — потолок ожидания graceful stop: HTTP-таймаут сервера
