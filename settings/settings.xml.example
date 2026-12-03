@@ -24,13 +24,6 @@
       <APP_TIMEZONE>Europe/Moscow</APP_TIMEZONE>
       <APP_API_MAX_LIMIT></APP_API_MAX_LIMIT>
       <APP_ALLOW_SHELL_TASKS>false</APP_ALLOW_SHELL_TASKS>
-      <!-- APP_EXECUTORS_ALLOWED (JSON) — какие исполнители разрешены.
-           Пусто → действует APP_ALLOW_SHELL_TASKS (deprecated). {} → всё разрешено.
-           Тип вне списка не регистрируется; у shell можно ограничить command
-           (по базовому имени) и work_dir (абсолютные корни каталогов).
-           Пример (раскомментировать):
-      <APP_EXECUTORS_ALLOWED>{"shell":{"command":["php","php.exe"],"work_dir":["C:\\Projects\\weboffice"]},"http":{}}</APP_EXECUTORS_ALLOWED>
-      -->
     </app>
   </main>
 

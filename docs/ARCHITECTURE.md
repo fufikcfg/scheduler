@@ -47,7 +47,7 @@ internal/
     service/                    бизнес-логика: create/update/claim/mark/run-now
     transport/http/             HTTP-ручки /tasks
     module.go                   сборка repo → service → http для модуля tasks
-migrations/                     goose-миграции
+  migrations/                   goose-миграции (embed: схема, seed, seed/adhoc)
 scripts/linux, scripts/win      сборка, запуск, генерация ключа, служба Windows
 settings/                       примеры .env и settings.xml
 ```
@@ -196,7 +196,7 @@ handler.After(ctxNoCancel, task, result, data)  // логирование выв
 
 ## 4. Модель данных
 
-Таблица `tasks` (миграция `migrations/20260804172809_create_app_table.sql`):
+Таблица `tasks` (миграция `internal/migrations/20260804172809_create_app_table.sql`):
 
 | Колонка | Тип | Назначение |
 |---|---|---|
@@ -204,9 +204,10 @@ handler.After(ctxNoCancel, task, result, data)  // логирование выв
 | `name` | VARCHAR NOT NULL | имя; логически уникально (используется `ON CONFLICT (name)`) |
 | `enabled` | BOOLEAN | участвует ли в планировании |
 | `type` | VARCHAR | `shell` / `http` — ключ в реестре исполнителей |
-| `config` | VARCHAR | JSON-конфиг исполнителя, хранится как текст |
+| `config` | JSONB NULL | JSON-объект конфигурации исполнителя (`chk_tasks_config_object`) |
 | `status_id` | INTEGER FK → `task_statuses` | текущий статус |
-| `interval_sec` | BIGINT | период; `0` — одноразовая |
+| `last_status_id` | INTEGER FK → `task_statuses` NULL | исход последнего запуска (SUCCESS/FAILED), пока задача снова в PENDING/DISABLED |
+| `interval_sec` | BIGINT | период; `0` — одноразовая (`chk_tasks_interval_sec_nonneg`) |
 | `next_run_at` | BIGINT | unix-секунды следующего запуска |
 | `last_run_at` | BIGINT NULL | unix-секунды последнего завершения |
 | `last_error` | VARCHAR NULL | текст последней ошибки (сбрасывается при успехе) |
@@ -215,6 +216,9 @@ handler.After(ctxNoCancel, task, result, data)  // логирование выв
 | `locked_at` | BIGINT NULL | когда поставлена блокировка; по ней работает `APP_LOCK_TIMEOUT` |
 
 Индексы: `(enabled, status_id, next_run_at)` для выборки готовых задач, `(locked_by, locked_at)` для снятия зависших блокировок.
+`locked_by`/`locked_at` заданы или сняты только парой (`chk_tasks_lock_pair`).
+
+История запусков — таблица `task_runs` (та же миграция): `task_id` (FK → `tasks`, `ON DELETE CASCADE`), `started_at`, `finished_at`, `status` (`SUCCESS`/`FAILED`/`INTERRUPTED`), `error_message`, `output_head`; индекс `(task_id, id DESC)`. Поля записи — см. [API.md](API.md).
 
 Справочник `task_statuses`:
 

@@ -17,11 +17,11 @@ import (
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/config"
+	"github.com/fufikcfg/scheduler/internal/migrations"
 	"github.com/fufikcfg/scheduler/internal/repository/pg/pool"
 	"github.com/fufikcfg/scheduler/internal/statuses"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 	"github.com/fufikcfg/scheduler/internal/tasks/repository/pg"
-	"github.com/fufikcfg/scheduler/migrations"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 )

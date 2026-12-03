@@ -43,7 +43,7 @@ func (f *fakeRepo) MarkStarted(context.Context, int64, string, int64) error { pa
 func (f *fakeRepo) MarkUnsupported(context.Context, int64, string, int64) error {
 	panic("not implemented")
 }
-func (f *fakeRepo) SetEnabled(context.Context, int64, bool, int64) error { panic("not implemented") }
+func (f *fakeRepo) SetEnabled(context.Context, int64, bool, int64) error  { panic("not implemented") }
 func (f *fakeRepo) Reschedule(context.Context, int64, int64, int64) error { panic("not implemented") }
 func (f *fakeRepo) UpdateDefinition(context.Context, int64, domain.TaskUpdate) error {
 	panic("not implemented")
@@ -54,8 +54,8 @@ func (f *fakeRepo) CompleteTask(context.Context, int64, statuses.StatusID, *stri
 func (f *fakeRepo) ReleaseClaimToPending(context.Context, int64, int64) error {
 	panic("not implemented")
 }
-func (f *fakeRepo) DeleteTask(context.Context, int64) error                    { panic("not implemented") }
-func (f *fakeRepo) UnlockStaleTasks(context.Context, int64) (int64, error)     { panic("not implemented") }
+func (f *fakeRepo) DeleteTask(context.Context, int64) error                { panic("not implemented") }
+func (f *fakeRepo) UnlockStaleTasks(context.Context, int64) (int64, error) { panic("not implemented") }
 func (f *fakeRepo) ClaimTask(context.Context, int64, string, int64) (bool, error) {
 	panic("not implemented")
 }

@@ -41,8 +41,9 @@ Makefile.bat run
 - `env` — `settings/.env.example` → `.env`
 - `key-generate-xml` — пишет ключ в `<APP_KEY>` в `settings.xml`
 - `key-generate-env` — пишет `APP_KEY` в `.env`
-- `migrate` — `scheduler migrate up` (DDL из `migrations/*.sql`)
-- `seed` — `scheduler seed` (тестовые данные из `migrations/seed/`)
+- `migrate` — `scheduler migrate up` (DDL из `internal/migrations/*.sql`)
+- `create-migration` — новая миграция `internal/migrations/<timestamp>_<name>.sql` (`make create-migration name=create_name_table`)
+- `seed` — `scheduler seed` (тестовые данные из `internal/migrations/seed/`)
 
 ```xml
 <db>
@@ -85,7 +86,7 @@ Makefile.bat build
 
 ```bash
 make build-dist VERSION=0.1.0
-make build-dist    # версия из CHANGELOG.md / changelog.txt, иначе "snapshot"
+make build-dist    # версия из CHANGELOG.md / CHANGELOG.md, иначе "snapshot"
 ```
 
 ```bat

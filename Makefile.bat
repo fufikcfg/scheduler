@@ -14,7 +14,7 @@ if /I "%~1"=="key-generate-bat" goto key_generate_env
 if /I "%~1"=="key-generate" goto key_generate_env
 
 if not exist ".env" if not exist "settings.xml" (
-    if /I not "%~1"=="build" if /I not "%~1"=="build-dist" if /I not "%~1"=="test" if /I not "%~1"=="lint" if /I not "%~1"=="fmt" if /I not "%~1"=="xml" if /I not "%~1"=="env" if /I not "%~1"=="bat" (
+    if /I not "%~1"=="build" if /I not "%~1"=="build-dist" if /I not "%~1"=="test" if /I not "%~1"=="lint" if /I not "%~1"=="fmt" if /I not "%~1"=="xml" if /I not "%~1"=="env" if /I not "%~1"=="bat" if /I not "%~1"=="create-migration" (
         echo No settings found. Run: Makefile.bat xml  and/or  Makefile.bat env
         exit /b 1
     )
@@ -28,6 +28,7 @@ if exist ".env" (
 
 if /I "%~1"=="run" goto run
 if /I "%~1"=="migrate" goto migrate
+if /I "%~1"=="create-migration" goto create_migration
 if /I "%~1"=="seed" goto seed
 if /I "%~1"=="seed-adhoc" goto seed_adhoc
 if /I "%~1"=="test" goto test
@@ -65,6 +66,10 @@ exit /b %ERRORLEVEL%
 
 :migrate
 call "%~dp0scripts\win\migrate.bat"
+exit /b %ERRORLEVEL%
+
+:create_migration
+call "%~dp0scripts\win\create_migration.bat" %~2
 exit /b %ERRORLEVEL%
 
 :seed
@@ -135,5 +140,5 @@ call "%~dp0bin\scripts\service_stop.bat"
 exit /b %ERRORLEVEL%
 
 :usage
-echo Usage: Makefile.bat ^<xml^|env^|key-generate-xml^|key-generate-env^|migrate^|seed^|seed-adhoc^|test^|lint^|fmt^|run^|build^|build-dist^|service-install^|service-uninstall^|service-start^|service-stop^> [name]
+echo Usage: Makefile.bat ^<xml^|env^|key-generate-xml^|key-generate-env^|migrate^|create-migration^|seed^|seed-adhoc^|test^|lint^|fmt^|run^|build^|build-dist^|service-install^|service-uninstall^|service-start^|service-stop^> [name]
 exit /b 1

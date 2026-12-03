@@ -1,5 +1,5 @@
 -- Разовые отладочные данные: scheduler seed:adhoc fix_tasks
--- Не часть схемы и не общий seed (migrations/seed/) — применяется только вручную,
+-- Не часть схемы и не общий seed (internal/migrations/seed/) — применяется только вручную,
 -- без goose-аннотаций и без таблицы версий.
 -- Идемпотентно: ON CONFLICT (name) DO NOTHING позволяет применять файл повторно.
 -- Согласовано с CHECK-ограничениями: interval_sec >= 0; locked_by/locked_at заданы парой.

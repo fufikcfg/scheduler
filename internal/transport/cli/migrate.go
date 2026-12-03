@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/fufikcfg/scheduler/internal/config"
-	"github.com/fufikcfg/scheduler/migrations"
+	"github.com/fufikcfg/scheduler/internal/migrations"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 )
@@ -66,7 +66,7 @@ const seedAdhocDir = "seed/adhoc"
 // adhocNameRE не даёт выйти за пределы seedAdhocDir (никаких «/», «..» и т.п.).
 var adhocNameRE = regexp.MustCompile(`^[a-z0-9_-]+$`)
 
-// SeedAdhoc применяет migrations/seed/adhoc/<name>.sql в одной транзакции.
+// SeedAdhoc применяет internal/migrations/seed/adhoc/<name>.sql в одной транзакции.
 // goose здесь не используется: файл — разовые тестовые/отладочные данные, не часть
 // схемы и не общий seed, таблица версий для него не ведётся. Идемпотентность —
 // ответственность SQL (INSERT ... ON CONFLICT (name) DO NOTHING): тогда файл

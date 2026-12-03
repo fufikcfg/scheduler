@@ -78,9 +78,9 @@ func TestListTasksFiltersAndPagination(t *testing.T) {
 	ctx := context.Background()
 
 	// Интервалы разнесены, чтобы ORDER BY next_run_at был детерминирован.
-	alpha := createTask(t, repo, newTask("alpha", 60))  // enabled, PENDING
-	gamma := createTask(t, repo, newTask("gamma", 0))   // one-shot, ниже станет SUCCESS+DISABLED
-	beta := newTask("beta", 120)                        // disabled с самого начала
+	alpha := createTask(t, repo, newTask("alpha", 60)) // enabled, PENDING
+	gamma := createTask(t, repo, newTask("gamma", 0))  // one-shot, ниже станет SUCCESS+DISABLED
+	beta := newTask("beta", 120)                       // disabled с самого начала
 	beta.Enabled = false
 	beta.StatusID = statuses.StatusDisabled
 	beta = createTask(t, repo, beta)

@@ -27,6 +27,9 @@ key-generate: key-generate-env
 migrate:
 	@./scripts/linux/migrate.sh
 
+create-migration:
+	@./scripts/linux/create_migration.sh $(name)
+
 seed:
 	@./scripts/linux/seed.sh
 

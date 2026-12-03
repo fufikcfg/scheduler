@@ -75,7 +75,7 @@ Windows-аналоги: `Makefile.bat env`, `Makefile.bat key-generate-env`, `Ma
 ```bash
 make build                         # -> bin/scheduler, bin/.env, bin/settings.xml
 make build-dist VERSION=0.2.0      # -> dist/0.2.0/scheduler, .env, settings.xml
-make build-dist                    # версия из CHANGELOG.md / changelog.txt (или "snapshot")
+make build-dist                    # версия из CHANGELOG.md / CHANGELOG.md (или "snapshot")
 ```
 
 ### Версия сборки
@@ -173,6 +173,13 @@ sudo systemctl status scheduler
 journalctl -u scheduler -f
 ```
 
+Тот же результат даёт скрипт [`scripts/linux/daemon_install.sh`](../scripts/linux/daemon_install.sh): создаёт пользователя, пишет unit, включает и запускает службу. Имя службы, каталог, пользователь и прочее передаются параметрами (`--help` за подробностями):
+
+```bash
+sudo ./scripts/linux/daemon_install.sh --name scheduler --dir /opt/scheduler --user scheduler
+./scripts/linux/daemon_install.sh --dry-run   # только показать unit-файл
+```
+
 Примечание: бинарник принимает аргументы `install|uninstall|start|stop|restart` (через `kardianos/service`, который на Linux умеет создавать systemd-unit), но имя службы содержит пробел (`Scheduler Service`), и этот путь на Linux не тестировался — используйте unit выше.
 
 ### Сетевая защита
@@ -257,7 +264,14 @@ docker run --rm --env-file .env -e DB_HOST=host.docker.internal scheduler:local 
 
 ## 7. Миграции
 
-Миграции встроены в бинарник (`migrations/*.sql` через `embed`, goose подключён как библиотека) — внешний CLI goose не нужен.
+Миграции встроены в бинарник (`internal/migrations/*.sql` через `embed`, goose подключён как библиотека) — внешний CLI goose не нужен.
+
+Новая миграция создаётся скриптом — файл `internal/migrations/<timestamp>_<name>.sql` с goose-заготовкой (`-- +goose Up` / `-- +goose Down`), timestamp в UTC:
+
+```bash
+make create-migration name=create_name_table   # или: ./scripts/linux/create_migration.sh create_name_table
+# Windows: Makefile.bat create-migration create_name_table
+```
 
 ```bash
 make migrate
@@ -267,9 +281,9 @@ go run ./cmd/schedulerapp migrate up
 ./bin/scheduler migrate up
 ```
 
-`migrate` — единственная подкоманда: применяет все неприменённые миграции из `migrations/` (таблица версий `goose_db_version`). Обратного `down` нет: для отката восстанавливайте БД из бэкапа.
+`migrate` — единственная подкоманда: применяет все неприменённые миграции из `internal/migrations/` (таблица версий `goose_db_version`). Обратного `down` нет: для отката восстанавливайте БД из бэкапа.
 
-Тестовые данные отделены от схемы (`migrations/seed/`, таблица версий `goose_seed_version`) и накатываются только по явной команде:
+Тестовые данные отделены от схемы (`internal/migrations/seed/`, таблица версий `goose_seed_version`) и накатываются только по явной команде:
 
 ```bash
 make seed          # ./bin/scheduler seed — тестовые задачи test-bash-echo, test-failing-cmd, test-stale-lock и др.
@@ -277,7 +291,7 @@ make seed          # ./bin/scheduler seed — тестовые задачи test
 
 На проде `seed` не запускайте. Schema-миграции тестовых данных не содержат.
 
-Разовые отладочные данные — отдельно от общего seed: `scheduler seed:adhoc <name>` применяет файл `migrations/seed/adhoc/<name>.sql` в одной транзакции. Такие файлы не участвуют ни в schema-миграциях, ни в `scheduler seed`; таблица версий для них не ведётся, поэтому повторное применение безопасно, только если SQL идемпотентен (`INSERT ... ON CONFLICT (name) DO NOTHING`) — за это отвечает сам файл. Имя — только `[a-z0-9_-]+`; команда без имени печатает список доступных файлов.
+Разовые отладочные данные — отдельно от общего seed: `scheduler seed:adhoc <name>` применяет файл `internal/migrations/seed/adhoc/<name>.sql` в одной транзакции. Такие файлы не участвуют ни в schema-миграциях, ни в `scheduler seed`; таблица версий для них не ведётся, поэтому повторное применение безопасно, только если SQL идемпотентен (`INSERT ... ON CONFLICT (name) DO NOTHING`) — за это отвечает сам файл. Имя — только `[a-z0-9_-]+`; команда без имени печатает список доступных файлов.
 
 ```bash
 make seed-adhoc name=fix_tasks       # или: go run ./cmd/schedulerapp seed:adhoc fix_tasks
