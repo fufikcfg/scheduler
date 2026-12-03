@@ -2,6 +2,7 @@ package workers
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -84,14 +85,12 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID in
 	startedAt := time.Now().Unix()
 	result, execErr := exec.Execute(execCtx, *task)
 	finishedAt := time.Now().Unix()
-	interrupted := execCtx.Err() == context.Canceled && ctx.Err() != nil
+	interrupted := errors.Is(execCtx.Err(), context.Canceled) && ctx.Err() != nil
 	cancel()
 	<-watched
 
 	switch {
 	case interrupted:
-		// Прервано остановкой процесса: это не ошибка задачи.
-		// Обработчик вернёт задачу в PENDING с next_run_at = now.
 		w.logger.Warn("task interrupted by shutdown, will run after restart",
 			zap.Int64("task_id", task.ID),
 			zap.String("task_name", task.Name),
