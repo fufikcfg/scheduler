@@ -43,6 +43,9 @@ test:
 lint:
 	"$(shell go env GOPATH)/bin/golangci-lint" run ./...
 
+fmt:
+	go fmt ./...
+
 build:
 	@./scripts/linux/build.sh
 

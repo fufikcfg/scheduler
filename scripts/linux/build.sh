@@ -32,15 +32,18 @@ fi
 mkdir -p "$OUT_DIR"
 cd "$PROJECT_ROOT"
 
+VERSION="$("$PROJECT_ROOT/scripts/linux/version.sh" "${1:-}")"
+LDFLAGS="-X github.com/fufikcfg/scheduler/internal/transport/cli.Version=${VERSION}"
+
 if [ "$APP_BIN" = "service" ]; then
-    go build -tags service -o "$OUT_BIN" "$PROJECT_ROOT/cmd/schedulerapp"
+    go build -tags service -ldflags "$LDFLAGS" -o "$OUT_BIN" "$PROJECT_ROOT/cmd/schedulerapp"
 else
-    go build -o "$OUT_BIN" "$PROJECT_ROOT/cmd/schedulerapp"
+    go build -ldflags "$LDFLAGS" -o "$OUT_BIN" "$PROJECT_ROOT/cmd/schedulerapp"
 fi
 
 cp "$ENV_SRC" "$OUT_DIR/.env"
 cp "$XML_SRC" "$OUT_DIR/settings.xml"
 
-echo "Built $OUT_BIN (mode: $APP_BIN)"
+echo "Built $OUT_BIN (mode: $APP_BIN, version: $VERSION)"
 echo "Copied $OUT_DIR/.env"
 echo "Copied $OUT_DIR/settings.xml"

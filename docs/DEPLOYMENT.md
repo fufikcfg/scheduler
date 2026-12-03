@@ -10,10 +10,11 @@
 |---|---|---|
 | Go | ≥ 1.26 (см. `go.mod`) | сборка |
 | PostgreSQL | 13+ (в `compose.yaml` — 17) | хранилище задач |
-| [goose](https://github.com/pressly/goose) | v3 | миграции: `go install github.com/pressly/goose/v3/cmd/goose@latest` |
 | `openssl` | любая | генерация `APP_KEY` (скрипты `key_generate_*`) |
 | `python3` | 3.x | только для `make key-generate-xml` (правка `settings.xml`) |
-| Docker + Compose | опционально | локальный PostgreSQL |
+| Docker + Compose | опционально | локальный PostgreSQL и/или контейнер с приложением |
+
+Отдельный CLI `goose` не нужен: миграции встроены в бинарник (`scheduler migrate up`, `scheduler seed`).
 
 Исполняемые файлы для `shell`-задач (`bash`, `pg_dump`, …) должны быть доступны пользователю, от которого запущен scheduler.
 
@@ -30,13 +31,13 @@ make key-generate-env         # записать APP_KEY в .env
 $EDITOR .env                  # DB_*, APP_ALLOW_IP, APP_SERVER_URL
 
 # 2. PostgreSQL (вариант через Docker; читает DB_* из .env)
-docker compose up -d
+docker compose up -d           # поднимает только scheduler-postgres (сервис scheduler — под профилем app, см. §6)
 
 # 3. Схема
-make migrate                  # goose up; БД из DB_NAME должна существовать
+make migrate                  # scheduler migrate up (встроенный goose); БД из DB_NAME должна существовать
 
 # 4. Запуск
-make run                      # go mod tidy + go run (режим из APP_BIN)
+make run                      # go run (режим из APP_BIN)
 ```
 
 Проверка:
@@ -58,7 +59,7 @@ Windows-аналоги: `Makefile.bat env`, `Makefile.bat key-generate-env`, `Ma
 | `make key-generate-xml` | записать `APP_KEY` в `<APP_KEY>` в `settings.xml` |
 | `make key-generate` | синоним `key-generate-env` |
 | `make build` | сборка в `bin/` |
-| `make build-dist VERSION=x.y.z` | сборка в `dist/x.y.z/` |
+| `make build-dist [VERSION=x.y.z]` | сборка в `dist/x.y.z/`; без `VERSION` версия берётся из changelog (см. §3 «Версия сборки») |
 
 ---
 
@@ -74,7 +75,21 @@ Windows-аналоги: `Makefile.bat env`, `Makefile.bat key-generate-env`, `Ma
 ```bash
 make build                         # -> bin/scheduler, bin/.env, bin/settings.xml
 make build-dist VERSION=0.2.0      # -> dist/0.2.0/scheduler, .env, settings.xml
+make build-dist                    # версия из CHANGELOG.md / changelog.txt (или "snapshot")
 ```
+
+### Версия сборки
+
+Версия вшивается в бинарник через `-ldflags "-X github.com/fufikcfg/scheduler/internal/transport/cli.Version=…"` и доступна командой `scheduler version` (или `scheduler --version`). Скрипты `build` / `build-dist` определяют версию по цепочке приоритетов:
+
+1. явно переданная — аргумент скрипта (`scripts/linux/build_dist.sh 0.2.0`, `Makefile.bat build-dist 0.2.0`) или переменная `VERSION` (`make build-dist VERSION=0.2.0`);
+2. первая версия из `CHANGELOG.md` в формате Keep a Changelog (заголовок `## [1.2.3]`);
+3. первая semver-подобная строка из текущего `changelog.txt`;
+4. `snapshot`, если ничего не найдено.
+
+Каждая сборка в конце печатает вшитую версию. `changelog.txt` планируется перевести в `CHANGELOG.md` (Keep a Changelog) — скрипты уже поддерживают оба файла, переименование ничего не сломает.
+
+Релизный workflow ([`.github/workflows/release.yml`](../.github/workflows/release.yml)) при теге `v*` вшивает в артефакты имя тега целиком (например `v0.2.0`).
 
 Скрипты копируют в каталог сборки **оба** файла настроек (если какого-то нет — создают из примера). Непустой тег в `settings.xml` применяется только когда этой переменной нет в окружении и в `.env`. Пустой тег не затирает значение. Если оба файла заполнены по-разному, побеждает `.env`.
 
@@ -200,55 +215,74 @@ bin\scripts\service_uninstall.bat
 
 ## 6. Docker
 
-В репозитории есть только `compose.yaml` с PostgreSQL для разработки:
+В корне репозитория есть `Dockerfile` (multi-stage: сборка на `golang:1.26-alpine`, рантайм — `alpine` с непривилегированным пользователем) и `compose.yaml` с двумя сервисами: `scheduler-postgres` и `scheduler`.
+
+Только PostgreSQL (сценарий разработки, как раньше):
 
 ```bash
 docker compose up -d        # поднимет scheduler-postgres на ${DB_PORT}, БД ${DB_NAME}
 docker compose down -v      # удалить вместе с данными
 ```
 
-Compose подставляет `DB_*` из `.env` в корне проекта.
-
-Dockerfile для самого приложения в репозитории **отсутствует**. Если нужен контейнер — пример multi-stage сборки:
-
-```dockerfile
-FROM golang:1.26-alpine AS build
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY . .
-RUN CGO_ENABLED=0 go build -o /out/scheduler ./cmd/schedulerapp
-
-FROM alpine:3.20
-RUN apk add --no-cache ca-certificates tzdata bash
-WORKDIR /app
-COPY --from=build /out/scheduler /app/scheduler
-VOLUME ["/app/logs"]
-ENTRYPOINT ["/app/scheduler"]
-```
-
-Запуск: все настройки можно передать переменными окружения (файл `.env` не обязателен):
+Приложение в контейнере рядом с PostgreSQL (сервис `scheduler` живёт под профилем `app`, поэтому голый `up` его не трогает):
 
 ```bash
-docker run --rm --env-file .env -e DB_HOST=host.docker.internal -e APP_ALLOW_IP=172.17.0.1 \
-  -p 8080:8080 -v $PWD/logs:/app/logs scheduler:local
+docker compose --profile app up -d --build   # собрать образ и поднять оба сервиса
+docker compose logs -f scheduler
 ```
 
-Учтите: внутри контейнера `shell`-задачи выполняются в окружении контейнера (нужные утилиты надо добавить в образ), а `APP_ALLOW_IP` увидит IP docker-сети, а не хоста. Миграции выполняются снаружи (`goose`), т.к. в бинарник они не встроены.
+Как это работает:
+
+- Образ собирается из `Dockerfile`; версия в бинарник передаётся build-arg'ом — `SCHEDULER_VERSION` из окружения/`.env` (default `snapshot`).
+- При старте контейнера entrypoint сначала выполняет `/app/scheduler migrate up`, затем запускает приложение. Миграции встроены в бинарник, отдельный goose не нужен. Если миграции падают (БД ещё не готова, неверные реквизиты), контейнер перезапускается (`restart: unless-stopped`), пока не получится.
+- `depends_on` с `condition: service_healthy` ждёт готовности PostgreSQL (`pg_isready`).
+- Конфигурация — только переменные окружения (секция `environment` в `compose.yaml`; значения подставляются из `.env` в корне). Файлы `.env`/`settings.xml` в образ не копируются (см. `.dockerignore`).
+- Внутри docker-сети адрес БД — `scheduler-postgres:5432`, а `APP_SERVER_URL` принудительно `0.0.0.0:8080`, иначе API не доступен с хоста. Порт наружу: `${APP_HTTP_PORT:-8080}`.
+- **`APP_ALLOW_IP`**: с хоста запросы приходят с IP шлюза docker-сети, а не `127.0.0.1` — добавьте подсеть сети (например `172.16.0.0/12`) или адрес reverse-proxy, иначе получите `403`.
+- Логи пишутся в `/app/logs` (anonymous volume). Чтобы видеть их на хосте, добавьте в сервис `volumes: ["./logs:/app/logs"]` (каталог должен быть доступен на запись пользователю контейнера).
+
+Отдельный образ без compose:
+
+```bash
+docker build -t scheduler:local --build-arg VERSION=0.2.0 .
+docker run --rm --env-file .env -e DB_HOST=host.docker.internal -e APP_SERVER_URL=0.0.0.0:8080 \
+  -p 8080:8080 scheduler:local
+# миграции отдельной командой тем же образом:
+docker run --rm --env-file .env -e DB_HOST=host.docker.internal scheduler:local migrate up
+```
+
+Учтите: внутри контейнера `shell`-задачи выполняются в окружении контейнера (нужные утилиты надо добавить в образ; сам исполнитель по умолчанию выключен — `APP_ALLOW_SHELL_TASKS`), а `APP_ALLOW_IP` увидит IP docker-сети, а не хоста.
 
 ---
 
 ## 7. Миграции
 
-Миграции — `migrations/*.sql` в формате goose. Применение:
+Миграции встроены в бинарник (`migrations/*.sql` через `embed`, goose подключён как библиотека) — внешний CLI goose не нужен.
 
 ```bash
 make migrate
-# эквивалент:
-goose -dir migrations postgres "host=$DB_HOST user=$DB_USER password=$DB_PASSWORD dbname=$DB_NAME port=$DB_PORT sslmode=disable" up
+# эквивалент (режим из APP_BIN):
+go run ./cmd/schedulerapp migrate up
+# или уже собранным бинарником:
+./bin/scheduler migrate up
 ```
 
-Полезные команды goose с той же строкой подключения: `status`, `down`, `redo`, `version`.
+`migrate` — единственная подкоманда: применяет все неприменённые миграции из `migrations/` (таблица версий `goose_db_version`). Обратного `down` нет: для отката восстанавливайте БД из бэкапа.
+
+Тестовые данные отделены от схемы (`migrations/seed/`, таблица версий `goose_seed_version`) и накатываются только по явной команде:
+
+```bash
+make seed          # ./bin/scheduler seed — тестовые задачи test-bash-echo, test-failing-cmd, test-stale-lock и др.
+```
+
+На проде `seed` не запускайте. Schema-миграции тестовых данных не содержат.
+
+Разовые отладочные данные — отдельно от общего seed: `scheduler seed:adhoc <name>` применяет файл `migrations/seed/adhoc/<name>.sql` в одной транзакции. Такие файлы не участвуют ни в schema-миграциях, ни в `scheduler seed`; таблица версий для них не ведётся, поэтому повторное применение безопасно, только если SQL идемпотентен (`INSERT ... ON CONFLICT (name) DO NOTHING`) — за это отвечает сам файл. Имя — только `[a-z0-9_-]+`; команда без имени печатает список доступных файлов.
+
+```bash
+make seed-adhoc name=fix_tasks       # или: go run ./cmd/schedulerapp seed:adhoc fix_tasks
+# Windows: Makefile.bat seed-adhoc fix_tasks
+```
 
 База `DB_NAME` должна существовать заранее:
 
@@ -256,39 +290,19 @@ goose -dir migrations postgres "host=$DB_HOST user=$DB_USER password=$DB_PASSWOR
 CREATE DATABASE scheduler;
 ```
 
-Текущая единственная миграция `20260804172809_create_app_table.sql` создаёт `task_statuses`, `tasks`, индексы и **вставляет тестовые задачи** (`test-bash-echo`, `test-failing-cmd`, `test-stale-lock` и др.). На продовой базе после `make migrate` их нужно удалить или выключить:
-
-```bash
-# через API
-for id in $(curl -sS -H "X-PRIVATE-TOKEN: $APP_KEY" "http://127.0.0.1:8080/api/v1/tasks?fields=id,name" | jq -r '.data.items[] | select(.name|startswith("test-")) | .id'); do
-  curl -sS -X DELETE -H "X-PRIVATE-TOKEN: $APP_KEY" http://127.0.0.1:8080/api/v1/tasks/$id
-done
-```
-
-```sql
--- или SQL
-DELETE FROM tasks WHERE name LIKE 'test-%';
-```
-
-Известная проблема: таблица `tasks` в этой миграции **не имеет уникального ограничения на `name`**, а код создания задачи использует `INSERT … ON CONFLICT (name)`. Без ограничения PostgreSQL отвергает такой `INSERT`, и `POST /tasks` отвечает `500`. Если это воспроизводится, добавьте ограничение (лучше отдельной миграцией):
-
-```sql
-CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_name ON tasks (name);
-```
-
-Подробнее — [REFACTORING.md](REFACTORING.md), раздел «Критические дефекты».
+Уникальный индекс `idx_tasks_name` на `tasks(name)` создаётся начальной миграцией — `POST /tasks` с повторным именем работает штатно (возвращает существующую задачу), отдельных действий не требуется.
 
 ---
 
 ## 8. Обновление версии
 
-1. Собрать новую версию: `make build-dist VERSION=x.y.z`.
-2. Остановить службу (`systemctl stop scheduler` / `service_stop.bat`). Дождаться завершения — текущие задачи будут прерваны и помечены `FAILED`, если не успеют за время остановки.
+1. Собрать новую версию: `make build-dist VERSION=x.y.z` (без `VERSION` — возьмётся из changelog, см. §3 «Версия сборки»).
+2. Остановить службу (`systemctl stop scheduler` / `service_stop.bat`). Дождаться завершения: выполняющиеся задачи получают grace-период `APP_SHUTDOWN_GRACE`, не успевшие возвращаются в `PENDING` и будут выполнены после старта.
 3. Заменить бинарник, **не затирая** `.env` (в `dist/` лежит копия настроек со стенда сборки).
-4. Применить миграции: `make migrate` (или `goose … up` с нужной строкой подключения).
-5. Запустить службу, проверить `GET /api/v1/tasks` и runtime-лог.
+4. Применить миграции: `make migrate` (или `./scheduler migrate up` рядом с бинарником).
+5. Запустить службу, проверить `scheduler version`, `GET /api/v1/tasks` и runtime-лог.
 
-Откат: предыдущий бинарник + `goose … down` при необходимости (миграция `Down` удаляет таблицы целиком — делайте бэкап).
+Откат: вернуть предыдущий бинарник и при необходимости восстановить БД из бэкапа (встроенные миграции применяются только вперёд, `down` не поддерживается — делайте бэкап перед обновлением).
 
 ---
 
@@ -298,14 +312,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_name ON tasks (name);
 
 - Каталог `LOGGER_PATH`, файлы `YYYY-MM-DD_HH-MM-SS_<APP_NAME>_<pid>_api.log` и `…_runtime.log`.
 - Новый файл — при каждом запуске, при смене даты и при превышении `LOGGER_MAX_SIZE_MB`.
-- **Старые файлы не удаляются.** Настройте очистку снаружи, например:
+- Удержание старых файлов встроено: `LOGGER_MAX_FILES` (сколько последних файлов на поток хранить) и `LOGGER_MAX_AGE_DAYS` (удалять старше N дней) применяются при каждой ротации; `0` — без ограничения. Если нужна внешняя очистка, достаточно cron-строки вида:
 
 ```bash
 # /etc/cron.daily/scheduler-logs
 find /opt/scheduler/logs -name '*.log' -mtime +14 -delete
 ```
 
-`logrotate` не требуется: приложение само открывает новые файлы, нужно только удаление старых по возрасту.
+`logrotate` не требуется: приложение само открывает новые файлы.
 
 ### Бэкап
 
@@ -342,7 +356,6 @@ WHERE enabled AND status_id <> 2 AND next_run_at < EXTRACT(EPOCH FROM NOW()) - 3
 | Все запросы `401 private token is not configured` | `APP_KEY` пуст в окружении, `.env` и `settings.xml` | записать ключ в `.env` (`make key-generate-env`) или в непустой `<APP_KEY>` |
 | `401 invalid private token` | токен в заголовке не совпал | заголовок именно `X-PRIVATE-TOKEN`; проверить пробелы/кавычки |
 | `403 ip is not allowed` | клиент пришёл с другого IP (например `::1` вместо `127.0.0.1`, или IP прокси) | добавить адрес в `APP_ALLOW_IP`; смотреть `addr` в api-логе |
-| `POST /tasks` → `500`, в api-логе `there is no unique or exclusion constraint matching the ON CONFLICT specification` | нет уникального индекса на `tasks.name` | см. §7 |
 | Задача в БД, но не выполняется | `enabled=false`; статус `RUNNING` с чужим `locked_by`; `next_run_at` дальше, чем `now + APP_SYNC_LOOP`; `type` без исполнителя | `GET /tasks/{id}`; подождать `APP_LOCK_TIMEOUT`; `POST /run`; смотреть runtime-лог `task was not claimed` / `failed to get handler` |
 | Задача выполняется дважды подряд | `APP_LOCK_TIMEOUT` меньше времени выполнения — `SyncLoop` снял блокировку с работающей задачи | увеличить `APP_LOCK_TIMEOUT` или уменьшить `timeout_seconds` |
 | После рестарта задача «висит» в `RUNNING` | процесс упал во время выполнения, блокировка осталась | вернётся в `PENDING` через `APP_LOCK_TIMEOUT`. Быстрее — только SQL: `UPDATE tasks SET status_id = 1, locked_by = NULL, locked_at = NULL WHERE id = …` (`POST /run` не поможет: claim требует `locked_by IS NULL`) |

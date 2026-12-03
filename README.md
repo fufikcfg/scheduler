@@ -85,11 +85,15 @@ Makefile.bat build
 
 ```bash
 make build-dist VERSION=0.1.0
+make build-dist    # версия из CHANGELOG.md / changelog.txt, иначе "snapshot"
 ```
 
 ```bat
 Makefile.bat build-dist 0.1.0
+Makefile.bat build-dist
 ```
+
+Версия вшивается в бинарник (`-ldflags -X …/cli.Version`): `scheduler version` или `scheduler --version` её печатает.
 
 В артефакт копируется `.env`. При `APP_BIN=service` на Windows дополнительно кладутся `scripts/service_*.bat`.
 
@@ -114,7 +118,7 @@ bin\scripts\service_stop.bat
 bin\scripts\service_uninstall.bat
 ```
 
-Команды бинарника: `task list|get|create|update|delete|enable|disable|run`, `migrate up`, `seed`, `install`, `uninstall`, `start`, `stop`, `restart`. Команды `task` вызывают HTTP API уже запущенного процесса (`APP_SERVER_URL`, `APP_KEY`) и не поднимают второй планировщик.
+Команды бинарника: `task list|get|create|update|delete|enable|disable|run`, `migrate up`, `seed`, `version` (или `--version`), `install`, `uninstall`, `start`, `stop`, `restart`. Команды `task` вызывают HTTP API уже запущенного процесса (`APP_SERVER_URL`, `APP_KEY`) и не поднимают второй планировщик.
 
 ## Переменные в `.env`
 
@@ -130,7 +134,7 @@ bin\scripts\service_uninstall.bat
 | `APP_JOB_BUFFER` | Размер очереди jobs |
 | `APP_SERVER_URL` | Адрес HTTP |
 | `APP_SERVER_HTTP_TIMEOUT` | Таймаут остановки сервера |
-| `APP_API_MAX_LIMIT` | Опциональный потолок `?limit=`; пусто = без ограничения |
+| `APP_API_MAX_LIMIT` | Потолок `?limit=`; пусто → по умолчанию 100 |
 | `DB_HOST` | Хост PostgreSQL |
 | `DB_PORT` | Порт PostgreSQL |
 | `DB_NAME` | Имя базы |
@@ -216,3 +220,41 @@ X-PRIVATE-TOKEN: <APP_KEY>
 - `http` — HTTP-запрос. Можно передать `url`, `command` и `params`: уйдёт JSON `{"command":"...","params":...}`
 
 `intervalSec = 0` означает один запуск. После успеха такая задача выключается.
+
+## Docker
+
+```bash
+docker compose up -d                       # только PostgreSQL
+docker compose --profile app up -d --build # PostgreSQL + приложение (миграции применятся при старте)
+```
+
+Подробнее: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), раздел «Docker».
+
+## Тесты
+
+```bash
+make test    # то же самое: go test ./...
+```
+
+`tests/` — три уровня (см. `docs/REFACTORING.md` §8):
+
+- чистые функции и сервис с заглушками (`tests/schedule`, `tests/service`, `tests/workers`, …) — БД не нужна;
+- `tests/httpapi` — HTTP end-to-end через `httptest`: реальные роутер, middleware и сервис, репозиторий замокан в памяти;
+- `tests/integration` — репозиторий поверх живого PostgreSQL. Читают DSN из `DATABASE_URL`; без переменной скипаются, так что обычный `go test ./...` проходит и без базы.
+
+Интеграционные гоняются на **отдельной throwaway-БД** (миграции накатываются тестом, таблицы очищаются) — dev-базу в `DATABASE_URL` не подставлять:
+
+```bash
+# создать пустую базу один раз, например scheduler_test
+DATABASE_URL="postgres://postgres1:postgres1@localhost:5432/scheduler_test?sslmode=disable" \
+  go test -race ./tests/integration/ ./tests/httpapi/
+```
+
+## Документация
+
+- [docs/README.md](docs/README.md) — карта всей документации
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — развёртывание, сборка и версии, Docker, systemd, Windows-служба, диагностика
+- [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — приоритет источников настроек и справочник переменных
+- [docs/API.md](docs/API.md) — HTTP API с примерами
+- [docs/TASK_TYPES.md](docs/TASK_TYPES.md) — формат `config` для типов задач
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — компоненты и жизненный цикл задачи

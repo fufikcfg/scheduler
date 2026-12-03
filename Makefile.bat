@@ -14,7 +14,7 @@ if /I "%~1"=="key-generate-bat" goto key_generate_env
 if /I "%~1"=="key-generate" goto key_generate_env
 
 if not exist ".env" if not exist "settings.xml" (
-    if /I not "%~1"=="build" if /I not "%~1"=="build-dist" if /I not "%~1"=="test" if /I not "%~1"=="lint" if /I not "%~1"=="xml" if /I not "%~1"=="env" if /I not "%~1"=="bat" (
+    if /I not "%~1"=="build" if /I not "%~1"=="build-dist" if /I not "%~1"=="test" if /I not "%~1"=="lint" if /I not "%~1"=="fmt" if /I not "%~1"=="xml" if /I not "%~1"=="env" if /I not "%~1"=="bat" (
         echo No settings found. Run: Makefile.bat xml  and/or  Makefile.bat env
         exit /b 1
     )
@@ -32,6 +32,7 @@ if /I "%~1"=="seed" goto seed
 if /I "%~1"=="seed-adhoc" goto seed_adhoc
 if /I "%~1"=="test" goto test
 if /I "%~1"=="lint" goto lint
+if /I "%~1"=="fmt" goto fmt
 if /I "%~1"=="build" goto build
 if /I "%~1"=="build-dist" goto build_dist
 if /I "%~1"=="service-install" goto service_install
@@ -87,6 +88,10 @@ for /f "delims=" %%G in ('go env GOPATH') do set "LINTER=%%G\bin\golangci-lint.e
 "%LINTER%" run ./...
 exit /b %ERRORLEVEL%
 
+:fmt
+go fmt ./...
+exit /b %ERRORLEVEL%
+
 :build
 call "%~dp0scripts\win\build.bat"
 exit /b %ERRORLEVEL%
@@ -130,5 +135,5 @@ call "%~dp0bin\scripts\service_stop.bat"
 exit /b %ERRORLEVEL%
 
 :usage
-echo Usage: Makefile.bat ^<xml^|env^|key-generate-xml^|key-generate-env^|migrate^|seed^|seed-adhoc^|test^|lint^|run^|build^|build-dist^|service-install^|service-uninstall^|service-start^|service-stop^> [name]
+echo Usage: Makefile.bat ^<xml^|env^|key-generate-xml^|key-generate-env^|migrate^|seed^|seed-adhoc^|test^|lint^|fmt^|run^|build^|build-dist^|service-install^|service-uninstall^|service-start^|service-stop^> [name]
 exit /b 1

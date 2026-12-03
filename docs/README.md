@@ -17,4 +17,4 @@
 - Почему API отвечает 401/403 → [DEPLOYMENT.md §10](DEPLOYMENT.md#10-диагностика), [CONFIGURATION.md §1](CONFIGURATION.md#1-откуда-берутся-настройки-и-в-каком-порядке)
 - Создать задачу → [API.md §4.1](API.md#41-post-tasks--создать), формат `config` → [TASK_TYPES.md](TASK_TYPES.md)
 - Как задача попадает на выполнение → [ARCHITECTURE.md §5](ARCHITECTURE.md#5-жизненный-цикл-задачи)
-- Что ещё не сделано в коде → [REFACTORING.md §2](REFACTORING.md#2-поведенческие-проблемы-p1); P0 из ревью закрыты ([§1](REFACTORING.md#1-критические-дефекты-p0-закрыты))
+- Что ещё не сделано в коде → [REFACTORING.md §9](REFACTORING.md#9-инструменты-и-процесс) (инструменты), [§6](REFACTORING.md#6-api-p1p2) и [§7](REFACTORING.md#7-база-данных-p1) (API и БД); P0 из ревью закрыты ([§1](REFACTORING.md#1-критические-дефекты-p0-закрыты))

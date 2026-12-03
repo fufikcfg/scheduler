@@ -1,0 +1,22 @@
+# Настройки и секреты — в образ не попадают, конфигурация через env
+.env
+settings.xml
+settings/
+
+# Артефакты сборки и логи
+bin/
+dist/
+logs/
+
+# VCS и CI
+.git/
+.github/
+
+# Документация в образе не нужна
+docs/
+*.md
+
+# Локальный Docker
+Dockerfile
+.dockerignore
+compose.yaml

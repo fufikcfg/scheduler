@@ -37,11 +37,15 @@ if not exist "%OUT_DIR%" mkdir "%OUT_DIR%"
 del /q "%OUT_DIR%\service_*.bat" 2>nul
 if exist "%OUT_DIR%\scripts" rmdir /s /q "%OUT_DIR%\scripts"
 
+set "BUILD_VERSION="
+for /f "usebackq delims=" %%V in (`call "%SCRIPTS_DIR%version.bat" "%~1"`) do set "BUILD_VERSION=%%V"
+if "!BUILD_VERSION!"=="" set "BUILD_VERSION=snapshot"
+
 cd /d "%PROJECT_ROOT%"
 if /I "!APP_BIN!"=="service" (
-    go build -tags service -o "%OUT_BIN%" "%PROJECT_ROOT%\cmd\schedulerapp"
+    go build -tags service -ldflags "-X github.com/fufikcfg/scheduler/internal/transport/cli.Version=!BUILD_VERSION!" -o "%OUT_BIN%" "%PROJECT_ROOT%\cmd\schedulerapp"
 ) else (
-    go build -o "%OUT_BIN%" "%PROJECT_ROOT%\cmd\schedulerapp"
+    go build -ldflags "-X github.com/fufikcfg/scheduler/internal/transport/cli.Version=!BUILD_VERSION!" -o "%OUT_BIN%" "%PROJECT_ROOT%\cmd\schedulerapp"
 )
 if errorlevel 1 exit /b 1
 
@@ -63,7 +67,7 @@ if /I "!APP_BIN!"=="service" (
     echo Copied service scripts to %OUT_DIR%\scripts
 )
 
-echo Built %OUT_BIN% ^(mode: !APP_BIN!^)
+echo Built %OUT_BIN% ^(mode: !APP_BIN!, version: !BUILD_VERSION!^)
 echo Copied %OUT_DIR%\.env
 echo Copied %OUT_DIR%\settings.xml
 exit /b 0

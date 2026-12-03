@@ -10,6 +10,52 @@ services:
       - POSTGRES_DB=${DB_NAME}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${DB_USER} -d $${DB_NAME}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Приложение в контейнере. Под профилем "app", чтобы `docker compose up -d`
+  # по-прежнему поднимал только PostgreSQL:
+  #   docker compose --profile app up -d --build
+  scheduler:
+    profiles: ["app"]
+    build:
+      context: .
+      args:
+        # версия, вшиваемая в бинарник (scheduler version)
+        VERSION: ${SCHEDULER_VERSION:-snapshot}
+    container_name: scheduler
+    depends_on:
+      scheduler-postgres:
+        condition: service_healthy
+    # Миграции встроены в бинарник: применяем схему, затем запускаем приложение.
+    # При сбое миграций контейнер падает и перезапускается (restart: unless-stopped).
+    entrypoint: ["/bin/sh", "-c", "/app/scheduler migrate up && exec /app/scheduler"]
+    environment:
+      APP_KEY: ${APP_KEY:?задайте APP_KEY в .env}
+      # Внутри docker-сети IP клиента — адрес шлюза сети compose, а не 127.0.0.1:
+      # добавьте подсеть сети (например 172.16.0.0/12) или адрес прокси.
+      APP_ALLOW_IP: ${APP_ALLOW_IP:?задайте APP_ALLOW_IP с учётом docker-сети}
+      APP_SYNC_LOOP: ${APP_SYNC_LOOP:?}
+      APP_WORKER_LIMIT: ${APP_WORKER_LIMIT:?}
+      APP_JOB_BUFFER: ${APP_JOB_BUFFER:?}
+      APP_LOCK_TIMEOUT: ${APP_LOCK_TIMEOUT:-5m}
+      APP_SERVER_URL: 0.0.0.0:8080
+      APP_SERVER_HTTP_TIMEOUT: ${APP_SERVER_HTTP_TIMEOUT:?}
+      LOGGER_LEVEL: ${LOGGER_LEVEL:?}
+      LOGGER_PATH: /app/logs
+      DB_HOST: scheduler-postgres
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:?}
+      DB_USER: ${DB_USER:?}
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      DB_TIMEOUT: ${DB_TIMEOUT:?}
+      DB_SSLMODE: disable
+    ports:
+      - "${APP_HTTP_PORT:-8080}:8080"
+    restart: unless-stopped
 
 volumes:
   pgdata:
