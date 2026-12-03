@@ -35,6 +35,8 @@ type TasksRepository interface {
 	UnlockStaleTasks(ctx context.Context, olderThanUnix int64) (int64, error)
 	ClaimTask(ctx context.Context, taskID int64, lockedBy string, now int64) (bool, error)
 	ReleaseClaim(ctx context.Context, taskID int64, lockedBy string, now int64) error
+	InsertTaskRun(ctx context.Context, run domain.TaskRun) error
+	ListTaskRuns(ctx context.Context, filter domain.TaskRunListFilter) (domain.TaskRunListResult, error)
 }
 
 func NewTasksService(

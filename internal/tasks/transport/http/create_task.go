@@ -20,6 +20,11 @@ func (h *TasksHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := h.validateTaskType(req.Type); err != nil {
+		responseHandler.Error(err, "failed validate create task")
+		return
+	}
+
 	enabled := true
 	if req.Enabled != nil {
 		enabled = *req.Enabled
@@ -41,5 +46,6 @@ func (h *TasksHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	if created {
 		status = http.StatusCreated
 	}
+	w.Header().Set("Location", taskLocation(task.ID))
 	responseHandler.Success(status, TaskDTOFromDomain(task))
 }

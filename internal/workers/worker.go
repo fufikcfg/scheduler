@@ -81,7 +81,9 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID in
 	watched := make(chan struct{})
 	go w.cancelAfterGrace(ctx, execCtx, cancel, watched)
 
+	startedAt := time.Now().Unix()
 	result, execErr := exec.Execute(execCtx, *task)
+	finishedAt := time.Now().Unix()
 	interrupted := execCtx.Err() == context.Canceled && ctx.Err() != nil
 	cancel()
 	<-watched
@@ -94,7 +96,7 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID in
 			zap.Int64("task_id", task.ID),
 			zap.String("task_name", task.Name),
 		)
-		w.sink.Send(events.NewTaskInterrupted(task.ID))
+		w.sink.Send(events.NewTaskInterrupted(task.ID, startedAt, finishedAt))
 	case execErr != nil:
 		w.logger.Error("task execution failed",
 			zap.Int64("task_id", task.ID),
@@ -102,14 +104,14 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID in
 			zap.Error(execErr),
 		)
 		w.logResult(task, result)
-		w.sink.Send(events.NewTaskFailed(task.ID, execErr))
+		w.sink.Send(events.NewTaskFailed(task.ID, execErr, result.Output, startedAt, finishedAt))
 	default:
 		w.logger.Info("task executed successfully",
 			zap.Int64("task_id", task.ID),
 			zap.String("task_type", task.Type),
 		)
 		w.logResult(task, result)
-		w.sink.Send(events.NewTaskFinished(task.ID, result.Output))
+		w.sink.Send(events.NewTaskFinished(task.ID, result.Output, startedAt, finishedAt))
 	}
 }
 

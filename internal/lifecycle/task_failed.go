@@ -5,6 +5,7 @@ import (
 
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
+	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
 type TaskFailedHandler struct {
@@ -21,7 +22,13 @@ func NewTaskFailedHandler(
 }
 
 func (h *TaskFailedHandler) Handle(ctx context.Context, event events.Event) error {
-	return h.completeTask(ctx, event, func(ctx context.Context) error {
+	err := h.completeTask(ctx, event, func(ctx context.Context) error {
 		return h.tasks.MarkFailed(ctx, event.TaskID, eventError(event))
 	})
+	if err != nil {
+		return err
+	}
+	msg := eventError(event)
+	h.recordRun(ctx, event, domain.RunStatusFailed, &msg)
+	return nil
 }

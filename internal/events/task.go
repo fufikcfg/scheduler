@@ -12,6 +12,7 @@ type Event struct {
 	Started     *TaskStarted
 	Finished    *TaskFinished
 	Failed      *TaskFailed
+	Interrupted *TaskInterrupted
 	Unsupported *TaskUnsupported
 }
 
@@ -19,12 +20,26 @@ type TaskStarted struct {
 	WorkerID int
 }
 
+// TaskFinished/TaskFailed/TaskInterrupted несут метки запуска
+// (StartedAt/FinishedAt, unix-секунды) — по ним lifecycle пишет историю
+// запусков в task_runs; у завершённых и упавших есть ещё и вывод (Output),
+// уже ограниченный исполнителем.
 type TaskFinished struct {
-	Output string
+	Output     string
+	StartedAt  int64
+	FinishedAt int64
 }
 
 type TaskFailed struct {
-	Err error
+	Err        error
+	Output     string
+	StartedAt  int64
+	FinishedAt int64
+}
+
+type TaskInterrupted struct {
+	StartedAt  int64
+	FinishedAt int64
 }
 
 type TaskUnsupported struct {
@@ -40,29 +55,30 @@ func NewTaskStarted(taskID int64, workerID int) Event {
 	}
 }
 
-func NewTaskFinished(taskID int64, output string) Event {
+func NewTaskFinished(taskID int64, output string, startedAt, finishedAt int64) Event {
 	return Event{
 		Type:     EventTaskFinished,
 		TaskID:   taskID,
 		Status:   statuses.StatusSuccess,
-		Finished: &TaskFinished{Output: output},
+		Finished: &TaskFinished{Output: output, StartedAt: startedAt, FinishedAt: finishedAt},
 	}
 }
 
-func NewTaskFailed(taskID int64, err error) Event {
+func NewTaskFailed(taskID int64, err error, output string, startedAt, finishedAt int64) Event {
 	return Event{
 		Type:   EventTaskFailed,
 		TaskID: taskID,
 		Status: statuses.StatusFailed,
-		Failed: &TaskFailed{Err: err},
+		Failed: &TaskFailed{Err: err, Output: output, StartedAt: startedAt, FinishedAt: finishedAt},
 	}
 }
 
-func NewTaskInterrupted(taskID int64) Event {
+func NewTaskInterrupted(taskID int64, startedAt, finishedAt int64) Event {
 	return Event{
-		Type:   EventTaskInterrupted,
-		TaskID: taskID,
-		Status: statuses.StatusPending,
+		Type:        EventTaskInterrupted,
+		TaskID:      taskID,
+		Status:      statuses.StatusPending,
+		Interrupted: &TaskInterrupted{StartedAt: startedAt, FinishedAt: finishedAt},
 	}
 }
 

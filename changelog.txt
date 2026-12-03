@@ -4,6 +4,18 @@ SchedulerApp
 
 
 ----------------------
+Unreleased
+----------------------
+- API (breaking change): `PUT /api/v1/tasks/{id}` заменён на `PATCH /api/v1/tasks/{id}` — семантика частичного обновления прежняя, PUT не оставлен алиасом (роутер отвечает 405).
+- API (breaking change): `DELETE /api/v1/tasks/{id}` отвечает `204 No Content` без тела (было `200` с `{"id": N}`).
+- API (breaking change): `POST /api/v1/tasks` с существующим `name` и отличающимся телом (type/config/intervalSec/enabled) возвращает `409 Conflict`; идентичное тело — `200` с существующей задачей, как раньше. `config` сравнивается как JSON: порядок ключей и пробелы значения не имеют.
+- API: `GET /api/v1/health` и `GET /api/v1/ready` — публичные ручки мониторинга (без Auth); ready пингует БД с таймаутом 2 с и отвечает 200/503. Ответы без envelope: `{"status":"ok"}`.
+- API: `POST /api/v1/tasks` и `POST /api/v1/tasks/{id}/run` возвращают заголовок `Location` со ссылкой на задачу.
+- API: `GET /api/v1/tasks/{id}/runs` — история запусков (status SUCCESS/FAILED/INTERRUPTED, startedAt/finishedAt, error, outputHead до 64 КиБ), пагинация limit/offset и fields= как у списка задач. Миграция 20261203130000_task_runs; записи удаляются каскадом вместе с задачей. Запуски, остановленные как task_unsupported, в историю не пишутся.
+- API: неизвестный `type` отклоняется на уровне запроса — `400` с `fields: [{"name": "type", "message": "unknown task type \"...\""}]`; список допустимых типов собирается из зарегистрированных исполнителей при сборке приложения.
+- Документация: OpenAPI-спецификация в docs/openapi.yaml.
+
+----------------------
 0.2.0
 ----------------------
 - БД (breaking change): колонка tasks.config переведена с VARCHAR на JSONB (миграция 20261203120000_config_jsonb) с CHECK, что config — JSON-объект или NULL. Перед обновлением применить `scheduler migrate up`; миграция упадёт, если в существующих строках лежит невалидный JSON. API-контракт не меняется: config в ответах уже объект.

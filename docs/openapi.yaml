@@ -1,0 +1,545 @@
+openapi: 3.0.3
+info:
+  title: Scheduler API
+  version: "0.2.0"
+  description: |
+    REST API планировщика задач. Все пути смонтированы под `/api/v1`.
+
+    Формат ответа — envelope `{"status":"success","data":…}` или
+    `{"status":"error","data":{message,code,description,fields}}`.
+    Исключение — публичные ручки мониторинга `/health` и `/ready`:
+    они отвечают минимальным `{"status":"ok"}` без envelope.
+
+    Все метки времени — unix-секунды (целые числа).
+
+    Подробное описание с примерами — в [API.md](API.md).
+servers:
+  - url: http://127.0.0.1:8080/api/v1
+tags:
+  - name: tasks
+    description: Управление задачами
+  - name: monitoring
+    description: Проверки живости и готовности (публичные)
+
+paths:
+  /health:
+    get:
+      tags: [monitoring]
+      summary: Liveness-проба
+      description: Процесс жив и обслуживает HTTP. Без аутентификации; зависимости не проверяются.
+      security: []
+      responses:
+        "200":
+          description: Процесс жив.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthOk"
+  /ready:
+    get:
+      tags: [monitoring]
+      summary: Readiness-проба
+      description: Пинг БД с таймаутом 2 с. Без аутентификации.
+      security: []
+      responses:
+        "200":
+          description: БД доступна.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthOk"
+        "503":
+          description: БД недоступна.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: error
+                  description:
+                    type: string
+                    example: database unavailable
+  /tasks:
+    post:
+      tags: [tasks]
+      summary: Создать задачу (идемпотентно по name)
+      description: |
+        - новая задача → `201`;
+        - задача с таким `name` существует и тело идентично
+          (`name`, `type`, `config`, `intervalSec`, `enabled`; `config`
+          сравнивается как JSON, порядок ключей не важен) → `200`
+          с существующей задачей;
+        - тело отличается → `409`.
+
+        Заголовок `Location` ответа указывает на `GET /tasks/{id}`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTaskRequest"
+      responses:
+        "201":
+          description: Задача создана.
+          headers:
+            Location:
+              schema: { type: string }
+              description: URL созданной задачи, например `/api/v1/tasks/12`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskEnvelope"
+        "200":
+          description: Задача с таким name уже существует с идентичным телом.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskEnvelope"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+    get:
+      tags: [tasks]
+      summary: Список задач
+      description: |
+        Сортировка: `nextRunAt ASC, id ASC`. `meta.total` — число записей
+        под фильтрами без учёта пагинации.
+
+        Фильтр `status`: `PENDING`/`RUNNING`/`DISABLED` — по текущему
+        состоянию, `SUCCESS`/`FAILED` — по результату последнего запуска
+        (`lastStatus`).
+      parameters:
+        - { name: enabled, in: query, schema: { type: boolean } }
+        - { name: type, in: query, schema: { type: string }, description: "Точное совпадение." }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/TaskStatus" }, description: "Регистр не важен." }
+        - { $ref: "#/components/parameters/limit" }
+        - { $ref: "#/components/parameters/offset" }
+        - { $ref: "#/components/parameters/fields" }
+      responses:
+        "200":
+          description: Страница списка задач.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskListEnvelope"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /tasks/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/taskId" }
+    get:
+      tags: [tasks]
+      summary: Одна задача
+      parameters:
+        - { $ref: "#/components/parameters/fields" }
+      responses:
+        "200":
+          description: Задача.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskEnvelope"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [tasks]
+      summary: Частичное обновление
+      description: |
+        Передаются только изменяемые поля. После слияния задача валидируется
+        целиком (включая `config` под текущий `type`). Метода `PUT` нет.
+
+        Побочные эффекты: смена `intervalSec` пересчитывает `nextRunAt`
+        (`now + intervalSec`); `enabled=false` снимает задачу с очереди
+        (статус `DISABLED`), `enabled=true` возвращает (`PENDING`,
+        `nextRunAt` не меняется).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTaskRequest"
+      responses:
+        "200":
+          description: Обновлённая задача.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskEnvelope"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "name занят другой задачей."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+    delete:
+      tags: [tasks]
+      summary: Удалить задачу
+      description: |
+        Ответ без тела. Выполняющийся запуск не прерывается. История
+        запусков удаляется вместе с задачей (`ON DELETE CASCADE`).
+      responses:
+        "204":
+          description: Задача удалена.
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /tasks/{id}/enable:
+    parameters:
+      - { $ref: "#/components/parameters/taskId" }
+    post:
+      tags: [tasks]
+      summary: Включить задачу
+      description: "`enabled=true`, статус `PENDING`; `nextRunAt` не меняется — если он в прошлом, задача выполнится сразу."
+      responses:
+        "200":
+          description: Задача.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskEnvelope"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /tasks/{id}/disable:
+    parameters:
+      - { $ref: "#/components/parameters/taskId" }
+    post:
+      tags: [tasks]
+      summary: Выключить задачу
+      description: "`enabled=false`, статус `DISABLED`, блокировка снимается, задача убирается из очереди. Текущий запуск не прерывается."
+      responses:
+        "200":
+          description: Задача.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskEnvelope"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /tasks/{id}/run:
+    parameters:
+      - { $ref: "#/components/parameters/taskId" }
+    post:
+      tags: [tasks]
+      summary: Запустить сейчас
+      description: |
+        `nextRunAt = now`, задача ставится в очередь. Ответ — задача
+        **до** запуска (статус `PENDING`); результат опрашивается через
+        `GET /tasks/{id}` (адрес — в заголовке `Location`) и
+        `GET /tasks/{id}/runs`.
+      responses:
+        "202":
+          description: Запуск принят.
+          headers:
+            Location:
+              schema: { type: string }
+              description: URL задачи, например `/api/v1/tasks/12`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskEnvelope"
+        "400":
+          description: Задача выключена.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Задача уже выполняется.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /tasks/{id}/runs:
+    parameters:
+      - { $ref: "#/components/parameters/taskId" }
+    get:
+      tags: [tasks]
+      summary: История запусков задачи
+      description: |
+        Каждая завершившаяся попытка запуска (`SUCCESS`, `FAILED`,
+        `INTERRUPTED`). Сортировка: свежие первыми (`id DESC`).
+        Запуски, остановленные как `task_unsupported` (нет исполнителя
+        для типа), в историю не пишутся — исполнение не начиналось.
+      parameters:
+        - { $ref: "#/components/parameters/limit" }
+        - { $ref: "#/components/parameters/offset" }
+        - { $ref: "#/components/parameters/fields" }
+      responses:
+        "200":
+          description: Страница истории запусков.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRunListEnvelope"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-PRIVATE-TOKEN
+      description: "Должен совпадать с APP_KEY; дополнительно IP клиента должен быть в APP_ALLOW_IP."
+  parameters:
+    taskId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+      description: "Иначе 400 с fields: [{name: id}]."
+    limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1 }
+      description: "Не передан → default APP_API_MAX_LIMIT (или 100). Явный limit сверх APP_API_MAX_LIMIT → 400."
+    offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    fields:
+      name: fields
+      in: query
+      schema: { type: string }
+      description: "Список полей через запятую (camelCase, как в JSON). Неизвестное имя → 400."
+      example: "id,name,status"
+  responses:
+    ValidationError:
+      description: "Ошибка валидации; детали — в data.fields."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            status: error
+            data:
+              message: failed validate create task
+              code: 400
+              description: invalid argument
+              fields:
+                - { name: name, message: "name must be at least 3 characters" }
+    NotFound:
+      description: Ресурс не найден.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Conflict:
+      description: "Конфликт (например, name занят другим телом при POST /tasks)."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Unauthorized:
+      description: "Нет или неверен X-PRIVATE-TOKEN."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Forbidden:
+      description: "IP клиента не в APP_ALLOW_IP."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    UnsupportedMediaType:
+      description: "Требуется Content-Type: application/json."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+  schemas:
+    TaskStatus:
+      type: string
+      enum: [PENDING, RUNNING, SUCCESS, FAILED, DISABLED]
+    Task:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, minLength: 3, maxLength: 255 }
+        enabled: { type: boolean }
+        type: { type: string, description: "Зарегистрированный исполнитель, например shell или http." }
+        config:
+          type: object
+          nullable: true
+          description: "JSON-конфиг исполнителя объектом (см. TASK_TYPES.md)."
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        lastStatus:
+          type: string
+          nullable: true
+          enum: [SUCCESS, FAILED]
+        intervalSec: { type: integer, format: int64, minimum: 0, description: "0 — одноразовая." }
+        nextRunAt: { type: integer, format: int64, description: "Unix-секунды." }
+        lastRunAt: { type: integer, format: int64, nullable: true }
+        lastError: { type: string, nullable: true }
+        lockedBy: { type: string, nullable: true }
+        lockedAt: { type: integer, format: int64, nullable: true }
+        updatedAt: { type: integer, format: int64 }
+        createdAt: { type: integer, format: int64 }
+    TaskRun:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        taskId: { type: integer, format: int64 }
+        startedAt: { type: integer, format: int64, nullable: true }
+        finishedAt: { type: integer, format: int64 }
+        status:
+          type: string
+          enum: [SUCCESS, FAILED, INTERRUPTED]
+        error: { type: string, nullable: true }
+        outputHead:
+          type: string
+          nullable: true
+          description: "Начало вывода, максимум 64 КиБ; обрезанный вывод заканчивается на `...(truncated)`."
+    TaskEnvelope:
+      type: object
+      properties:
+        status: { type: string, example: success }
+        data:
+          $ref: "#/components/schemas/Task"
+    ListMeta:
+      type: object
+      properties:
+        limit: { type: integer }
+        offset: { type: integer }
+        total: { type: integer, format: int64 }
+    TaskListEnvelope:
+      type: object
+      properties:
+        status: { type: string, example: success }
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Task"
+            meta:
+              $ref: "#/components/schemas/ListMeta"
+    TaskRunListEnvelope:
+      type: object
+      properties:
+        status: { type: string, example: success }
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/TaskRun"
+            meta:
+              $ref: "#/components/schemas/ListMeta"
+    FieldError:
+      type: object
+      properties:
+        name: { type: string, example: "config.command" }
+        message: { type: string, example: "shell config.command is required" }
+    ErrorEnvelope:
+      type: object
+      properties:
+        status: { type: string, example: error }
+        data:
+          type: object
+          properties:
+            message: { type: string, description: "Что делала ручка в момент ошибки." }
+            code: { type: integer }
+            description:
+              type: string
+              enum: [invalid argument, not found, conflict, unauthorized, forbidden, unsupported media type, internal server error]
+            fields:
+              type: array
+              items:
+                $ref: "#/components/schemas/FieldError"
+    HealthOk:
+      type: object
+      properties:
+        status: { type: string, example: ok }
+    CreateTaskRequest:
+      type: object
+      required: [name, type]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 3, maxLength: 255 }
+        type: { type: string, description: "Должен быть зарегистрирован; иначе 400 с fields[type]." }
+        config:
+          type: object
+          description: "Валидируется исполнителем выбранного типа."
+        intervalSec: { type: integer, format: int64, minimum: 0, default: 0 }
+        enabled: { type: boolean, default: true }
+    UpdateTaskRequest:
+      type: object
+      additionalProperties: false
+      description: "Все поля необязательны; передаются только изменяемые."
+      properties:
+        name: { type: string, minLength: 3, maxLength: 255 }
+        type: { type: string, minLength: 1 }
+        config:
+          type: object
+          description: "Заменяется целиком."
+        intervalSec: { type: integer, format: int64, minimum: 0 }
+        enabled: { type: boolean }
+
+security:
+  - ApiKeyAuth: []

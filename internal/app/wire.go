@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/config"
@@ -15,6 +16,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/tasks"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 	"github.com/fufikcfg/scheduler/internal/tasks/executor"
+	"github.com/fufikcfg/scheduler/internal/transport/http/health"
 	"github.com/fufikcfg/scheduler/internal/transport/http/middleware"
 	"github.com/fufikcfg/scheduler/internal/transport/http/server"
 	"github.com/fufikcfg/scheduler/internal/workers"
@@ -66,10 +68,12 @@ func NewApp(ctx context.Context) (*App, error) {
 	heap := schedule.NewTaskQueue()
 	jobs := make(chan *domain.Task, cfg.App.JobBuffer)
 
+	// Исполнители регистрируются до сборки HTTP-модуля: модуль получает
+	// список допустимых типов для валидации поля type на уровне запроса.
 	registry := executor.NewRegistry()
-	registerExecutors(registry, cfg.App, runtimeLog)
+	allowedTypes := registerExecutors(registry, cfg.App, runtimeLog)
 
-	tasksModule, err := tasks.NewHTTPModule(db, heap, registry, apiConfig)
+	tasksModule, err := tasks.NewHTTPModule(db, heap, registry, apiConfig, allowedTypes)
 	if err != nil {
 		err = fmt.Errorf("failed to initialize tasks module: %w", err)
 		runtimeLog.Error("startup failed", zap.Error(err))
@@ -92,6 +96,7 @@ func NewApp(ctx context.Context) (*App, error) {
 			AllowIPs: middleware.ParseAllowIPs(cfg.App.AllowIP),
 		},
 	)
+	httpServer.Router().RegisterRoutes(health.NewHandler(db, apiLog).Routes())
 	httpServer.Router().RegisterRoutes(tasksModule.Routes)
 
 	application := &App{
@@ -114,23 +119,33 @@ func NewApp(ctx context.Context) (*App, error) {
 // (обратная совместимость). Тип, отсутствующий в непустой политике,
 // не регистрируется: такую задачу нельзя создать, а существующие
 // получают task_unsupported.
-func registerExecutors(registry *executor.Registry, app config.AppConfig, log *logger.Logger) {
+//
+// Возвращает отсортированный список зарегистрированных типов — его HTTP-слой
+// использует для валидации поля type на уровне запроса.
+func registerExecutors(registry *executor.Registry, app config.AppConfig, log *logger.Logger) []string {
+	var types []string
 	if app.ExecutorsAllowedSet {
-		registerByPolicy(registry, app.ExecutorsAllowed, log)
-		return
-	}
-	if app.AllowShellTasks {
-		registry.Register("shell", executor.NewShellExecutor())
-		log.Info("shell executor registered (APP_ALLOW_SHELL_TASKS is deprecated, use APP_EXECUTORS_ALLOWED)")
+		types = registerByPolicy(registry, app.ExecutorsAllowed, log)
 	} else {
-		log.Info("shell executor is disabled (set APP_EXECUTORS_ALLOWED or APP_ALLOW_SHELL_TASKS=true to enable)")
+		if app.AllowShellTasks {
+			registry.Register("shell", executor.NewShellExecutor())
+			types = append(types, "shell")
+			log.Info("shell executor registered (APP_ALLOW_SHELL_TASKS is deprecated, use APP_EXECUTORS_ALLOWED)")
+		} else {
+			log.Info("shell executor is disabled (set APP_EXECUTORS_ALLOWED or APP_ALLOW_SHELL_TASKS=true to enable)")
+		}
+		registry.Register("http", executor.NewHTTPExecutor())
+		types = append(types, "http")
 	}
-	registry.Register("http", executor.NewHTTPExecutor())
+	slices.Sort(types)
+	return types
 }
 
-func registerByPolicy(registry *executor.Registry, policy executor.ExecutorsPolicy, log *logger.Logger) {
+func registerByPolicy(registry *executor.Registry, policy executor.ExecutorsPolicy, log *logger.Logger) []string {
+	var types []string
 	if limits, ok := policy.Lookup("shell"); ok {
 		registry.Register("shell", executor.NewShellExecutor(limits))
+		types = append(types, "shell")
 		log.Info("shell executor registered",
 			zap.Strings("allowed_commands", limits.Command),
 			zap.Strings("allowed_work_dirs", limits.WorkDir),
@@ -140,9 +155,11 @@ func registerByPolicy(registry *executor.Registry, policy executor.ExecutorsPoli
 	}
 	if _, ok := policy.Lookup("http"); ok {
 		registry.Register("http", executor.NewHTTPExecutor())
+		types = append(types, "http")
 	} else {
 		log.Info("http executor is disabled by APP_EXECUTORS_ALLOWED")
 	}
+	return types
 }
 
 // GracefulStopTimeout — потолок ожидания graceful stop: HTTP-таймаут сервера

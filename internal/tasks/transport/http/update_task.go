@@ -27,15 +27,21 @@ func (h *TasksHandler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Type != nil && *req.Type == "" {
-		responseHandler.Error(
-			apperr.NewValidationError(apperr.FieldError{
-				Name:    "type",
-				Message: "type is required",
-			}),
-			"failed validate update task",
-		)
-		return
+	if req.Type != nil {
+		if *req.Type == "" {
+			responseHandler.Error(
+				apperr.NewValidationError(apperr.FieldError{
+					Name:    "type",
+					Message: "type is required",
+				}),
+				"failed validate update task",
+			)
+			return
+		}
+		if err := h.validateTaskType(*req.Type); err != nil {
+			responseHandler.Error(err, "failed validate update task")
+			return
+		}
 	}
 
 	update := service.TaskUpdate{

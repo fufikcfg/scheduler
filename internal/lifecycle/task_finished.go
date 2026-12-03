@@ -5,6 +5,7 @@ import (
 
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
+	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
 type TaskFinishedHandler struct {
@@ -21,7 +22,12 @@ func NewTaskFinishedHandler(
 }
 
 func (h *TaskFinishedHandler) Handle(ctx context.Context, event events.Event) error {
-	return h.completeTask(ctx, event, func(ctx context.Context) error {
+	err := h.completeTask(ctx, event, func(ctx context.Context) error {
 		return h.tasks.MarkFinished(ctx, event.TaskID)
 	})
+	if err != nil {
+		return err
+	}
+	h.recordRun(ctx, event, domain.RunStatusSuccess, nil)
+	return nil
 }

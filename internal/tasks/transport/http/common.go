@@ -2,8 +2,12 @@ package taskshttp
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"slices"
+	"strconv"
 
+	"github.com/fufikcfg/scheduler/internal/apperr"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 	"github.com/fufikcfg/scheduler/internal/tasks/transport"
 	"github.com/go-chi/chi/v5"
@@ -69,4 +73,25 @@ func configFromRaw(raw json.RawMessage) *string {
 
 func parseTaskID(r *http.Request) (int64, error) {
 	return transport.ParseTaskID(chi.URLParam(r, "id"))
+}
+
+// tasksBasePath повторяет префикс роутера ("api") и версию ("v1"),
+// см. server.Router.registerSingle; нужен для заголовка Location.
+const tasksBasePath = "/api/v1/tasks"
+
+func taskLocation(taskID int64) string {
+	return tasksBasePath + "/" + strconv.FormatInt(taskID, 10)
+}
+
+// validateTaskType — проверка type на уровне запроса: ошибка уходит в fields
+// ответа 400 до похода в service. Бизнес-валидацию config под конкретный тип
+// это не заменяет — она остаётся в service через реестр исполнителей.
+func (h *TasksHandler) validateTaskType(taskType string) error {
+	if slices.Contains(h.allowedTypes, taskType) {
+		return nil
+	}
+	return apperr.NewValidationError(apperr.FieldError{
+		Name:    "type",
+		Message: fmt.Sprintf("unknown task type %q", taskType),
+	})
 }

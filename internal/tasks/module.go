@@ -20,10 +20,11 @@ func NewHTTPModule(
 	heap *schedule.TaskQueue,
 	handlers *executor.Registry,
 	apiConfig server.APIConfig,
+	allowedTypes []string,
 ) (*HTTPModule, error) {
 	tasksRepo := pg.NewTasksRepository(db)
 	tasksServ := service.NewTasksService(tasksRepo, heap, handlers)
-	tasksHandler := taskshttp.NewTasksHandler(tasksServ, apiConfig)
+	tasksHandler := taskshttp.NewTasksHandler(tasksServ, apiConfig, allowedTypes)
 	return &HTTPModule{
 		Routes:  tasksHandler.Routes(),
 		Service: tasksServ,

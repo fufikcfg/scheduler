@@ -32,10 +32,23 @@ func (s *TasksService) CreateTask(ctx context.Context, task domain.Task) (domain
 		return domain.Task{}, false, fmt.Errorf("failed create task: %w", err)
 	}
 
-	if inserted && created.Enabled {
+	if !inserted {
+		// Задача с таким name уже есть: идентичное определение — вернуть
+		// существующую (идемпотентность), отличающееся — конфликт, иначе
+		// клиент считает, что создал новую задачу, а получил чужую.
+		if !SameDefinition(created, task) {
+			return domain.Task{}, false, fmt.Errorf(
+				"%w: task with name %q already exists with a different definition",
+				apperr.ErrConflict, task.Name,
+			)
+		}
+		return created, false, nil
+	}
+
+	if created.Enabled {
 		s.heap.Upsert(&created)
 	}
-	return created, inserted, nil
+	return created, true, nil
 }
 
 func (s *TasksService) validateTask(task domain.Task) error {

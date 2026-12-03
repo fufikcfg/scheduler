@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
@@ -22,6 +23,7 @@ type TaskStateWriter interface {
 	GetTask(ctx context.Context, taskID int64) (domain.Task, error)
 	EnqueueAfterComplete(task domain.Task)
 	ReleaseInFlight(taskID int64)
+	RecordTaskRun(ctx context.Context, run domain.TaskRun) error
 }
 
 // EventHandler — обработчик события; алиас к events.Handler, чтобы
@@ -98,6 +100,56 @@ func (h *BaseHandler) completeTask(ctx context.Context, event events.Event, mark
 	}
 
 	return h.enqueueAfterComplete(ctx, event.TaskID)
+}
+
+// recordRun пишет завершившийся запуск в историю (task_runs). Метки и вывод
+// приходят в событии от воркера — точнее, чем перевосстанавливать их из
+// задачи после mark (locked_at к этому моменту уже снят). Ошибка записи
+// логируется, но не проваливает обработку: состояние задачи уже
+// зафиксировано, история — вторичный журнал.
+//
+// task_unsupported сюда не попадает осознанно: исполнение не начиналось,
+// факт фиксируется состоянием задачи (DISABLED + last_error).
+func (h *BaseHandler) recordRun(ctx context.Context, event events.Event, status string, errMsg *string) {
+	run := domain.TaskRun{
+		TaskID:     event.TaskID,
+		Status:     status,
+		FinishedAt: time.Now().Unix(),
+		Error:      errMsg,
+	}
+
+	var startedAt, finishedAt *int64
+	var output string
+	switch {
+	case event.Finished != nil:
+		startedAt = &event.Finished.StartedAt
+		finishedAt = &event.Finished.FinishedAt
+		output = event.Finished.Output
+	case event.Failed != nil:
+		startedAt = &event.Failed.StartedAt
+		finishedAt = &event.Failed.FinishedAt
+		output = event.Failed.Output
+	case event.Interrupted != nil:
+		startedAt = &event.Interrupted.StartedAt
+		finishedAt = &event.Interrupted.FinishedAt
+	}
+	if startedAt != nil && *startedAt > 0 {
+		run.StartedAt = startedAt
+	}
+	if finishedAt != nil && *finishedAt > 0 {
+		run.FinishedAt = *finishedAt
+	}
+	if output != "" {
+		run.OutputHead = &output
+	}
+
+	if err := h.tasks.RecordTaskRun(ctx, run); err != nil {
+		h.logger.Error("failed to record task run",
+			zap.String("type", string(event.Type)),
+			zap.Int64("task_id", event.TaskID),
+			zap.Error(err),
+		)
+	}
 }
 
 func eventError(event events.Event) string {

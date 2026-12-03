@@ -5,6 +5,7 @@ import (
 
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
+	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 	"go.uber.org/zap"
 )
 
@@ -29,6 +30,7 @@ func (h *TaskInterruptedHandler) Handle(ctx context.Context, event events.Event)
 		)
 		return err
 	}
+	h.recordRun(ctx, event, domain.RunStatusInterrupted, nil)
 	return nil
 }
 

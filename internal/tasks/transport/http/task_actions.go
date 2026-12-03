@@ -47,9 +47,7 @@ func (h *TasksHandler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	responseHandler.Success(http.StatusOK, map[string]int64{
-		"id": taskID,
-	})
+	responseHandler.NoContent()
 }
 
 func (h *TasksHandler) EnableTask(w http.ResponseWriter, r *http.Request) {
@@ -109,5 +107,6 @@ func (h *TasksHandler) RunTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	w.Header().Set("Location", taskLocation(task.ID))
 	responseHandler.Success(http.StatusAccepted, TaskDTOFromDomain(task))
 }
