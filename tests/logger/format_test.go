@@ -3,6 +3,7 @@ package logger_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -37,8 +38,13 @@ func TestInlineFormatSanitizesAndWritesFields(t *testing.T) {
 	if strings.Contains(body, "\x07") {
 		t.Fatalf("control character leaked: %q", body)
 	}
-	if !strings.Contains(body, "\r\n") {
-		t.Fatalf("inline format ends with CRLF, got %q", body)
+	// Перевод строки зависит от ОС: CRLF на Windows, LF на Unix (§5.5).
+	if runtime.GOOS == "windows" {
+		if !strings.Contains(body, "\r\n") {
+			t.Fatalf("inline format ends with CRLF on Windows, got %q", body)
+		}
+	} else if strings.Contains(body, "\r\n") {
+		t.Fatalf("inline format uses LF on Unix, got %q", body)
 	}
 }
 
