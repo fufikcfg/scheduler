@@ -60,7 +60,7 @@ Ansible и CI сознательно не расписаны: они не дыр
 | Что | Файл |
 |---|---|
 | `ShouldAdopt` | `tests/loops/should_adopt_test.go` |
-| куча: порядок, копии, in-flight | `tests/minheap/heap_test.go` |
+| куча: порядок, копии, in-flight | `tests/schedule/heap_test.go` |
 | приоритет env / `.env` / xml | `tests/config/load_test.go` |
 | статусы | `tests/statuses/statuses_test.go` |
 | auth: пустой ключ, чужой токен, пустой allowlist, чужой IP | `tests/middleware/auth_test.go` |

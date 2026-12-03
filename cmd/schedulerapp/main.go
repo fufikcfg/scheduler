@@ -8,7 +8,7 @@ import (
 )
 
 func main() {
-	if err := appackaging.Main(); err != nil {
+	if err := apppackaging.Main(); err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		os.Exit(1)
 	}

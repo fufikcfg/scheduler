@@ -35,7 +35,7 @@ func (r *TasksRepository) MarkStarted(ctx context.Context, taskID int64, owner s
 		    updated_at = $4
 		WHERE id = $1
 	`
-	return r.execUpdate(ctx, query, taskID, int64(statuses.StatusRunning), owner, now)
+	return r.execUpdate(ctx, query, taskID, statuses.StatusRunning, owner, now)
 }
 
 func (r *TasksRepository) MarkUnsupported(ctx context.Context, taskID int64, errMsg string, now int64) error {
@@ -49,7 +49,7 @@ func (r *TasksRepository) MarkUnsupported(ctx context.Context, taskID int64, err
 		    updated_at = $4
 		WHERE id = $1
 	`
-	return r.execUpdate(ctx, query, taskID, int64(statuses.StatusDisabled), errMsg, now)
+	return r.execUpdate(ctx, query, taskID, statuses.StatusDisabled, errMsg, now)
 }
 
 func (r *TasksRepository) SetEnabled(ctx context.Context, taskID int64, enabled bool, now int64) error {
@@ -67,8 +67,8 @@ func (r *TasksRepository) SetEnabled(ctx context.Context, taskID int64, enabled 
 		query,
 		taskID,
 		enabled,
-		int64(statuses.StatusPending),
-		int64(statuses.StatusDisabled),
+		statuses.StatusPending,
+		statuses.StatusDisabled,
 		now,
 	)
 }
@@ -81,7 +81,7 @@ func (r *TasksRepository) Reschedule(ctx context.Context, taskID int64, nextRunA
 		    updated_at  = $4
 		WHERE id = $1
 	`
-	return r.execUpdate(ctx, query, taskID, nextRunAt, int64(statuses.StatusPending), now)
+	return r.execUpdate(ctx, query, taskID, nextRunAt, statuses.StatusPending, now)
 }
 
 func (r *TasksRepository) UpdateDefinition(ctx context.Context, taskID int64, update domain.TaskUpdate) error {
@@ -110,26 +110,4 @@ func (r *TasksRepository) UpdateDefinition(ctx context.Context, taskID int64, up
 		update.NextRunAt,
 		update.UpdatedAt,
 	)
-}
-
-func (r *TasksRepository) UnlockTask(ctx context.Context, taskID int64, now int64) error {
-	query := `
-		UPDATE tasks SET
-		    status_id  = $2,
-		    locked_by  = NULL,
-		    locked_at  = NULL,
-		    updated_at = $3
-		WHERE id = $1
-	`
-	return r.execUpdate(ctx, query, taskID, int64(statuses.StatusPending), now)
-}
-
-func (r *TasksRepository) MarkPending(ctx context.Context, taskID int64, now int64) error {
-	query := `
-		UPDATE tasks SET
-		    status_id  = $2,
-		    updated_at = $3
-		WHERE id = $1
-	`
-	return r.execUpdate(ctx, query, taskID, int64(statuses.StatusPending), now)
 }

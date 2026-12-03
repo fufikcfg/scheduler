@@ -35,14 +35,14 @@ internal/
     server/                     http.Server, chi-роутер, префикс /api
     middleware/                 request-id, логирование, recover, аутентификация
     request/, response/         декодирование/валидация тела, единый envelope ответа, фильтр fields=
-  minheap/                      in-memory приоритетная очередь задач по next_run_at + in-flight карта
-  loops/                        SyncLoop (сверка с БД), SchedulerLoop (выбор и claim), Observer (события)
+  schedule/                     in-memory приоритетная очередь задач по next_run_at (TaskQueue) + in-flight карта
+  loops/                        SyncLoop (сверка с БД), SchedulerLoop (выбор и claim)
   workers/                      пул воркеров, исполняющих задачи из канала jobs
-  events/, obshandlers/         события жизненного цикла задачи и их обработчики (запись статусов в БД)
+  events/, lifecycle/           типизированные события и Bus (раздача по каналу), обработчики (запись статусов в БД)
   statuses/                     перечисление статусов задач
   tasks/
     domain/                     доменная модель Task
-    handler/                    исполнители типов задач: shell, http; реестр по type
+    executor/                   исполнители типов задач: shell, http; реестр по type
     repository/pg/              SQL-операции над tasks
     service/                    бизнес-логика: create/update/claim/mark/run-now
     transport/http/             HTTP-ручки /tasks
@@ -66,13 +66,13 @@ flowchart LR
     API[HTTP API<br/>/api/v1/tasks]
     SVC[TasksService]
     REPO[TasksRepository]
-    HEAP[(TaskHeap<br/>min-heap by next_run_at<br/>+ inFlight)]
+    HEAP[(TaskQueue<br/>min-heap by next_run_at<br/>+ inFlight)]
     SYNC[SyncLoop<br/>каждые APP_SYNC_LOOP]
     SCHED[SchedulerLoop]
     JOBS[[jobs chan<br/>APP_JOB_BUFFER]]
     W[Workers ×APP_WORKER_LIMIT]
-    H{{Handlers<br/>shell / http}}
-    OBS[Observer<br/>events chan 1000]
+    H{{Executors<br/>shell / http}}
+    OBS[Bus<br/>events chan 1000]
     EH[Event handlers<br/>started / finished / failed]
   end
 
@@ -86,7 +86,7 @@ flowchart LR
   H -->|events| OBS --> EH --> SVC
 ```
 
-### 3.1 TaskHeap (`internal/minheap`)
+### 3.1 TaskQueue (`internal/schedule`)
 
 In-memory min-heap задач, отсортированный по `NextRunAt`, затем по `ID`. Дополнительно хранит карту `inFlight: taskID → unix-время`, в которой находятся задачи, уже снятые с кучи и переданные на выполнение.
 
@@ -158,9 +158,9 @@ handler.After(ctxNoCancel, task, result, data)  // логирование выв
 
 Подробно о типах задач — [TASK_TYPES.md](TASK_TYPES.md).
 
-### 3.5 Observer и обработчики событий (`internal/loops/observer.go`, `internal/obshandlers`)
+### 3.5 Event bus и обработчики событий (`internal/events`, `internal/lifecycle`)
 
-Воркеры и исполнители не пишут в БД напрямую — они отправляют события в `Observer` (буферизованный канал на 1000 событий). Одна горутина читает события **последовательно**, поэтому `Started` → `Finished` для одной задачи всегда обрабатываются по порядку.
+Воркеры и исполнители не пишут в БД напрямую — они отправляют события в `events.Bus` (буферизованный канал на 1000 событий). Одна горутина читает события **последовательно**, поэтому `Started` → `Finished` для одной задачи всегда обрабатываются по порядку.
 
 | Событие | Что происходит в БД | Что происходит с кучей |
 |---|---|---|
@@ -168,7 +168,7 @@ handler.After(ctxNoCancel, task, result, data)  // логирование выв
 | `task_finished` | `status=SUCCESS, last_run_at=now, last_error=NULL`, снять lock; `interval_sec>0` → `next_run_at = now+interval`; иначе `enabled=false` | снять in-flight; если задача включена и периодическая → `Upsert`, иначе `Remove` |
 | `task_failed` | `status=FAILED, last_run_at=now, last_error=<текст>`, снять lock; `interval_sec>0` → `next_run_at = now+interval` | аналогично `finished` |
 
-Отправка события в остановленный Observer не блокирует: событие отбрасывается с предупреждением в лог.
+Отправка события в остановленный Bus не блокирует и не паникует: событие отбрасывается с предупреждением в лог.
 
 ### 3.6 TasksService и репозиторий (`internal/tasks/service`, `internal/tasks/repository/pg`)
 
@@ -178,9 +178,9 @@ handler.After(ctxNoCancel, task, result, data)  // логирование выв
 
 - `CreateTask` — валидация (имя, тип, `interval_sec >= 0`, валидация `config` соответствующим исполнителем), `INSERT … ON CONFLICT (name) DO NOTHING`; при конфликте возвращается уже существующая задача. Новая включённая задача сразу кладётся в кучу.
 - `UpdateTaskFields` — частичное обновление, валидация объединённой задачи, пересчёт `next_run_at` при смене интервала, смена статуса при смене `enabled`, обновление кучи.
-- `MarkAsEnabled/MarkAsDisabled` — переключение `enabled` и статуса, удаление из кучи при выключении.
+- `MarkEnabled/MarkDisabled` — переключение `enabled` и статуса, удаление из кучи при выключении.
 - `RunTaskNow` — `next_run_at = now`, `status = PENDING`, `Upsert` в кучу. Отказ, если задача in-flight (409) или выключена (400).
-- `ClaimTask/ReleaseClaim`, `MarkAsStarted/Finished/Failed`, `UnlockStale` — обслуживают планировщик и события.
+- `ClaimTask/ReleaseClaim`, `MarkStarted/Finished/Failed`, `UnlockStale` — обслуживают планировщик и события.
 - `DeleteTask` — `DELETE` + удаление из кучи и in-flight.
 
 Все SQL-операции выполняются с таймаутом `DB_TIMEOUT`.
@@ -206,7 +206,6 @@ handler.After(ctxNoCancel, task, result, data)  // логирование выв
 | `type` | VARCHAR | `shell` / `http` — ключ в реестре исполнителей |
 | `config` | VARCHAR | JSON-конфиг исполнителя, хранится как текст |
 | `status_id` | INTEGER FK → `task_statuses` | текущий статус |
-| `anchor_at` | BIGINT | время создания (сейчас записывается, но не читается) |
 | `interval_sec` | BIGINT | период; `0` — одноразовая |
 | `next_run_at` | BIGINT | unix-секунды следующего запуска |
 | `last_run_at` | BIGINT NULL | unix-секунды последнего завершения |
@@ -227,7 +226,7 @@ handler.After(ctxNoCancel, task, result, data)  // логирование выв
 | 4 | `FAILED` | последнее выполнение с ошибкой (см. `last_error`) |
 | 5 | `DISABLED` | выключена через API/`enabled=false` при создании |
 
-Все временные поля — unix-время в секундах (UTC). `APP_TIMEZONE` читается конфигом, но на расчёты не влияет.
+Все временные поля — unix-время в секундах (UTC); часовой пояс на расчёты не влияет.
 
 ---
 
@@ -256,11 +255,11 @@ stateDiagram-v2
 sequenceDiagram
   participant DB as PostgreSQL
   participant S as SyncLoop
-  participant H as TaskHeap
+  participant H as TaskQueue
   participant L as SchedulerLoop
   participant W as Worker
-  participant X as Handler
-  participant O as Observer
+  participant X as Executor
+  participant O as Bus
 
   S->>DB: UnlockStale, GetTasksDueWithin
   S->>H: Upsert(task)
@@ -302,7 +301,7 @@ sequenceDiagram
 5. Регистрация обработчиков событий и исполнителей `shell`/`http`.
 6. HTTP-сервер и маршруты.
 
-`App.Run` запускает `Observer.Listen`, `SyncLoop.Start`, `SchedulerLoop.Start`, воркеры и блокируется на `http.Server.ListenAndServe` до остановки.
+`App.Run` запускает `Bus.Listen`, `SyncLoop.Start`, `SchedulerLoop.Start`, воркеры и блокируется на `http.Server.ListenAndServe` до остановки.
 
 ### Остановка (`internal/app/app.go`, `run.go`)
 
@@ -313,7 +312,7 @@ sequenceDiagram
 1. Отмена корневого контекста → `http.Server.Shutdown` с таймаутом `APP_SERVER_HTTP_TIMEOUT`.
 2. Дождаться `SchedulerLoop` и `SyncLoop` (больше ничего не попадёт в `jobs`).
 3. `Worker.Stop`: закрыть `jobs`, дождаться воркеров (текущие `Execute` прерываются отменой контекста).
-4. `Observer.Stop`: закрыть канал событий и обработать всё, что в нём осталось (статусы в БД будут записаны).
+4. `Bus.Stop`: закрыть канал событий и обработать всё, что в нём осталось (статусы в БД будут записаны).
 5. Закрыть пул БД и файлы логов.
 
 ---

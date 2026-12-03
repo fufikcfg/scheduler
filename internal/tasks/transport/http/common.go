@@ -1,18 +1,18 @@
-package http
+package taskshttp
 
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 
-	"github.com/fufikcfg/scheduler/internal/statuses"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 	"github.com/fufikcfg/scheduler/internal/tasks/transport"
 	"github.com/go-chi/chi/v5"
 )
 
+// TaskDTOResponse — задача в ответах API. Числовые поля — числа, без
+// строкового id: асимметрии «id строкой, остальное числами» больше нет.
 type TaskDTOResponse struct {
-	ID          string          `json:"id"`
+	ID          int64           `json:"id"`
 	Name        string          `json:"name"`
 	Enabled     bool            `json:"enabled"`
 	Type        string          `json:"type"`
@@ -37,17 +37,17 @@ func TaskDTOFromDomain(task domain.Task) TaskDTOResponse {
 
 	var lastStatus *string
 	if task.LastStatusID != nil {
-		name := statuses.StatusID(*task.LastStatusID).String()
+		name := task.LastStatusID.String()
 		lastStatus = &name
 	}
 
 	return TaskDTOResponse{
-		ID:          strconv.FormatInt(task.ID, 10),
+		ID:          task.ID,
 		Name:        task.Name,
 		Enabled:     task.Enabled,
 		Type:        task.Type,
 		Config:      config,
-		Status:      statuses.StatusID(task.StatusID).String(),
+		Status:      task.StatusID.String(),
 		LastStatus:  lastStatus,
 		IntervalSec: task.IntervalSec,
 		NextRunAt:   task.NextRunAt,

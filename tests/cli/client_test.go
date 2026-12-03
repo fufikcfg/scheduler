@@ -47,7 +47,7 @@ func TestClientDo(t *testing.T) {
 		gotClient = r.Header.Get(middleware.ClientHeader)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusAccepted)
-		_, _ = io.WriteString(w, `{"status":"success","data":{"id":"12","status":"PENDING"}}`)
+		_, _ = io.WriteString(w, `{"status":"success","data":{"id":12,"status":"PENDING"}}`)
 	}))
 	t.Cleanup(srv.Close)
 
@@ -61,7 +61,7 @@ func TestClientDo(t *testing.T) {
 	if gotClient != "cli" {
 		t.Fatalf("client header = %q, want %q", gotClient, "cli")
 	}
-	if !strings.Contains(string(data), `"id":"12"`) {
+	if !strings.Contains(string(data), `"id":12`) {
 		t.Fatalf("data = %s", data)
 	}
 }
@@ -70,7 +70,7 @@ func TestClientAPIError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
-		_, _ = io.WriteString(w, `{"status":"error","data":{"message":"failed run task","code":409,"description":"error conflict","fields":[]}}`)
+		_, _ = io.WriteString(w, `{"status":"error","data":{"message":"failed run task","code":409,"description":"conflict","fields":[]}}`)
 	}))
 	t.Cleanup(srv.Close)
 

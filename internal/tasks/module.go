@@ -1,9 +1,9 @@
 package tasks
 
 import (
-	"github.com/fufikcfg/scheduler/internal/minheap"
 	"github.com/fufikcfg/scheduler/internal/repository/pg/pool"
-	"github.com/fufikcfg/scheduler/internal/tasks/handler"
+	"github.com/fufikcfg/scheduler/internal/schedule"
+	"github.com/fufikcfg/scheduler/internal/tasks/executor"
 	"github.com/fufikcfg/scheduler/internal/tasks/repository/pg"
 	"github.com/fufikcfg/scheduler/internal/tasks/service"
 	"github.com/fufikcfg/scheduler/internal/tasks/transport/http"
@@ -17,13 +17,13 @@ type HTTPModule struct {
 
 func NewHTTPModule(
 	db pool.Pool,
-	heap *minheap.TaskHeap,
-	handlers *handler.Registry,
+	heap *schedule.TaskQueue,
+	handlers *executor.Registry,
 	apiConfig server.APIConfig,
 ) (*HTTPModule, error) {
 	tasksRepo := pg.NewTasksRepository(db)
 	tasksServ := service.NewTasksService(tasksRepo, heap, handlers)
-	tasksHandler := http.NewTasksHandler(tasksServ, apiConfig)
+	tasksHandler := taskshttp.NewTasksHandler(tasksServ, apiConfig)
 	return &HTTPModule{
 		Routes:  tasksHandler.Routes(),
 		Service: tasksServ,

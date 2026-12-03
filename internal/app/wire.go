@@ -7,14 +7,14 @@ import (
 
 	"github.com/fufikcfg/scheduler/internal/config"
 	"github.com/fufikcfg/scheduler/internal/events"
+	"github.com/fufikcfg/scheduler/internal/lifecycle"
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/loops"
-	"github.com/fufikcfg/scheduler/internal/minheap"
-	"github.com/fufikcfg/scheduler/internal/obshandlers"
 	"github.com/fufikcfg/scheduler/internal/repository/pg/pool"
+	"github.com/fufikcfg/scheduler/internal/schedule"
 	"github.com/fufikcfg/scheduler/internal/tasks"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
-	"github.com/fufikcfg/scheduler/internal/tasks/handler"
+	"github.com/fufikcfg/scheduler/internal/tasks/executor"
 	"github.com/fufikcfg/scheduler/internal/transport/http/middleware"
 	"github.com/fufikcfg/scheduler/internal/transport/http/server"
 	"github.com/fufikcfg/scheduler/internal/workers"
@@ -65,10 +65,10 @@ func NewApp(ctx context.Context) (*App, error) {
 	closers = append(closers, db.Close)
 
 	apiConfig := server.NewAPIConfig(cfg.App.APIMaxLimit)
-	heap := minheap.NewTaskHeap()
+	heap := schedule.NewTaskQueue()
 	jobs := make(chan *domain.Task, cfg.App.JobBuffer)
 
-	registry := handler.NewHandlerRegistry()
+	registry := executor.NewRegistry()
 	tasksModule, err := tasks.NewHTTPModule(db, heap, registry, apiConfig)
 	if err != nil {
 		err = fmt.Errorf("failed to initialize tasks module: %w", err)
@@ -76,20 +76,23 @@ func NewApp(ctx context.Context) (*App, error) {
 		return nil, err
 	}
 
-	eventRegistry := obshandlers.NewHandlerRegistry(runtimeLog)
-	eventRegistry.Register(events.EventTaskStarted, obshandlers.NewTaskStartedHandler(tasksModule.Service, runtimeLog))
-	eventRegistry.Register(events.EventTaskFinished, obshandlers.NewTaskFinishedHandler(tasksModule.Service, runtimeLog))
-	eventRegistry.Register(events.EventTaskFailed, obshandlers.NewTaskFailedHandler(tasksModule.Service, runtimeLog))
-	eventRegistry.Register(events.EventTaskInterrupted, obshandlers.NewTaskInterruptedHandler(tasksModule.Service, runtimeLog))
-	eventRegistry.Register(events.EventTaskUnsupported, obshandlers.NewTaskUnsupportedHandler(tasksModule.Service, runtimeLog))
-	obs := loops.NewObserver(eventRegistry, runtimeLog)
+	eventRegistry := lifecycle.NewHandlerRegistry(runtimeLog)
+	eventRegistry.Register(events.EventTaskStarted, lifecycle.NewTaskStartedHandler(tasksModule.Service, runtimeLog))
+	eventRegistry.Register(events.EventTaskFinished, lifecycle.NewTaskFinishedHandler(tasksModule.Service, runtimeLog))
+	eventRegistry.Register(events.EventTaskFailed, lifecycle.NewTaskFailedHandler(tasksModule.Service, runtimeLog))
+	eventRegistry.Register(events.EventTaskInterrupted, lifecycle.NewTaskInterruptedHandler(tasksModule.Service, runtimeLog))
+	eventRegistry.Register(events.EventTaskUnsupported, lifecycle.NewTaskUnsupportedHandler(tasksModule.Service, runtimeLog))
+	bus := events.NewBus(eventRegistry, runtimeLog)
 
-	registry.Register("shell", handler.NewShellHandler())
-	registry.Register("http", handler.NewHTTPHandler())
+	if cfg.App.AllowShellTasks {
+		registry.Register("shell", executor.NewShellExecutor())
+	} else {
+		runtimeLog.Info("shell executor is disabled (set APP_ALLOW_SHELL_TASKS=true to enable)")
+	}
+	registry.Register("http", executor.NewHTTPExecutor())
 
 	httpServer := server.NewServer(
 		cfg.Server,
-		apiConfig,
 		apiLog,
 		middleware.AuthConfig{
 			APIKey:   cfg.App.Key,
@@ -102,13 +105,20 @@ func NewApp(ctx context.Context) (*App, error) {
 		logBundle:    logBundle,
 		logger:       runtimeLog,
 		server:       httpServer,
-		worker:       workers.NewWorker(runtimeLog, jobs, registry, obs, cfg.App.WorkerLimit, cfg.App.ShutdownGrace),
+		worker:       workers.NewWorker(runtimeLog, jobs, registry, bus, cfg.App.WorkerLimit, cfg.App.ShutdownGrace),
 		syncLoop:     loops.NewSyncLoop(cfg.App.SyncLoop, cfg.App.LockTimeout, tasksModule.Service, heap, runtimeLog),
 		scheduler:    loops.NewSchedulerLoop(heap, runtimeLog, jobs, tasksModule.Service),
-		observer:     obs,
+		bus:          bus,
 		pool:         db,
-		closeTimeout: cfg.Server.ShutdownTimeout + cfg.App.ShutdownGrace + 5*time.Second,
+		closeTimeout: GracefulStopTimeout(cfg),
 	}
 	ok = true
 	return application, nil
+}
+
+// GracefulStopTimeout — потолок ожидания graceful stop: HTTP-таймаут сервера
+// плюс grace-период выполняющихся задач и запас 5 секунд. Одна точка расчёта
+// для binary-режима (App.Close) и service-режима (Stop службы Windows).
+func GracefulStopTimeout(cfg config.Config) time.Duration {
+	return cfg.Server.ShutdownTimeout + cfg.App.ShutdownGrace + 5*time.Second
 }

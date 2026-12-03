@@ -67,7 +67,7 @@ alias sch='curl -sS -H "X-PRIVATE-TOKEN: $APP_KEY" -H "Content-Type: application
 ```
 
 - `message` — что делала ручка в момент ошибки (`failed create task`, `failed get task`, …).
-- `description` — категория: `invalid argument`, `not found`, `error conflict`, `unauthorized`, `forbidden`, `internal server error`.
+- `description` — категория: `invalid argument`, `not found`, `conflict`, `unauthorized`, `forbidden`, `internal server error`.
 - `fields` — список полей с ошибками; заполнен и для ошибок формата запроса (тело, query), и для бизнес-валидации: например невалидный `config` даёт `{ "name": "config.command", "message": "shell config.command is required" }`.
 
 ---
@@ -76,7 +76,7 @@ alias sch='curl -sS -H "X-PRIVATE-TOKEN: $APP_KEY" -H "Content-Type: application
 
 ```json
 {
-  "id": "12",
+  "id": 12,
   "name": "echo-job",
   "enabled": true,
   "type": "shell",
@@ -173,7 +173,7 @@ sch -X POST $API/tasks -d '{
 HTTP/1.1 201 Created
 X-Request-ID: 6f2b0c7e-…
 
-{ "status": "success", "data": { "id": "12", "name": "echo-job", "enabled": true, "type": "shell",
+{ "status": "success", "data": { "id": 12, "name": "echo-job", "enabled": true, "type": "shell",
   "config": { "command": "echo", "args": ["hello"] }, "status": "PENDING", "lastStatus": null, "intervalSec": 30,
   "nextRunAt": 1791748800, "lastRunAt": null, "lastError": null, "lockedBy": null, "lockedAt": null,
   "updatedAt": 1791748770, "createdAt": 1791748770 } }
@@ -196,6 +196,8 @@ sch -X POST $API/tasks -d '{
 | Код | Когда | Пример `message` / `fields` |
 |---|---|---|
 | `400` | невалидный JSON | `fields: [{ "name": "body", "message": "invalid JSON body: …" }]` |
+| `400` | неизвестное поле в теле (`interval_sec` вместо `intervalSec`) | `fields: [{ "name": "body", "message": "invalid JSON body: json: unknown field \"interval_sec\"" }]` |
+| `415` | нет `Content-Type` или он не `application/json` | `description: "unsupported media type"` |
 | `400` | нарушены правила полей | `fields: [{ "name": "name", "message": "name must be at least 3 characters" }, { "name": "type", "message": "type is required" }]` |
 | `400` | неизвестный `type` или невалидный `config` | `fields: [{ "name": "type", "message": "unknown task type \"foo\"" }]` или `[{ "name": "config.command", "message": "shell config.command is required" }]` |
 
@@ -223,7 +225,7 @@ sch "$API/tasks?enabled=true&status=failed&limit=20&offset=0&fields=id,name,last
   "status": "success",
   "data": {
     "items": [
-      { "id": "7", "name": "test-failing-cmd", "lastStatus": "FAILED", "lastError": "exit error: exit status 1" }
+      { "id": 7, "name": "test-failing-cmd", "lastStatus": "FAILED", "lastError": "exit error: exit status 1" }
     ],
     "meta": { "limit": 20, "offset": 0, "total": 1 }
   }
@@ -263,7 +265,7 @@ sch -X PUT $API/tasks/12 -d '{ "intervalSec": 300, "config": { "command": "echo"
 
 Ответ `200` с полным объектом задачи.
 
-Ошибки: `400` (валидация, в т.ч. `fields: [{ "name": "type", "message": "type is required" }]` при `"type": ""`), `404`, `409` (`message: "failed update task"`, `description: "error conflict"`).
+Ошибки: `400` (валидация, в т.ч. `fields: [{ "name": "type", "message": "type is required" }]` при `"type": ""`), `404`, `409` (`message: "failed update task"`, `description: "conflict"`).
 
 Если задача выполняется в момент `PUT`, изменения записываются в БД, а в очередь обновлённая версия попадёт после завершения текущего запуска.
 
@@ -274,7 +276,7 @@ sch -X DELETE $API/tasks/12
 ```
 
 ```json
-{ "status": "success", "data": { "id": "12" } }
+{ "status": "success", "data": { "id": 12 } }
 ```
 
 `404`, если задачи нет. Выполняющийся запуск не прерывается; события по завершении запишутся «в никуда» (строки уже нет) и попадут в лог как ошибки обработки.
@@ -309,7 +311,7 @@ HTTP/1.1 202 Accepted
 |---|---|
 | `400` | задача выключена (`message: "failed run task"`, `description: "invalid argument"`) |
 | `404` | нет такой задачи |
-| `409` | задача уже выполняется (`description: "error conflict"`) |
+| `409` | задача уже выполняется (`description: "conflict"`) |
 
 Завершившаяся одноразовая задача выключена (`DISABLED`), поэтому прямой `/run` вернёт `400`: сначала `POST /tasks/{id}/enable`, затем `/run`.
 
@@ -365,7 +367,8 @@ done
 | `401` | `unauthorized` | нет/неверный `X-PRIVATE-TOKEN`, не настроен `APP_KEY` |
 | `403` | `forbidden` | IP не в `APP_ALLOW_IP`, allowlist пуст |
 | `404` | `not found` | нет задачи с таким `id` |
-| `409` | `error conflict` | `name` занято при `PUT`; `run` выполняющейся задачи |
+| `409` | `conflict` | `name` занято при `PUT`; `run` выполняющейся задачи |
+| `415` | `unsupported media type` | `POST`/`PUT` без `Content-Type: application/json` |
 | `500` | `internal server error` | ошибка БД, паника в обработчике; детали — в api-логе с тем же `X-Request-ID` |
 
 Коды успеха: `200` (чтение, обновление, удаление, уже существующая задача при `POST`), `201` (создана), `202` (запуск принят).

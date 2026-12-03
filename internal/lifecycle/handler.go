@@ -1,4 +1,4 @@
-package obshandlers
+package lifecycle
 
 import (
 	"context"
@@ -14,19 +14,19 @@ import (
 // TaskStateWriter — операции жизненного цикла, которые нужны обработчикам событий.
 // Конкретный *service.TasksService его удовлетворяет; пакет не импортирует service.
 type TaskStateWriter interface {
-	MarkAsStarted(ctx context.Context, taskID int64, instance string) error
-	MarkAsFinished(ctx context.Context, taskID int64) error
-	MarkAsFailed(ctx context.Context, taskID int64, errMsg string) error
-	MarkAsInterrupted(ctx context.Context, taskID int64) error
-	MarkAsUnsupported(ctx context.Context, taskID int64, errMsg string) error
+	MarkStarted(ctx context.Context, taskID int64, instance string) error
+	MarkFinished(ctx context.Context, taskID int64) error
+	MarkFailed(ctx context.Context, taskID int64, errMsg string) error
+	MarkInterrupted(ctx context.Context, taskID int64) error
+	MarkUnsupported(ctx context.Context, taskID int64, errMsg string) error
 	GetTask(ctx context.Context, taskID int64) (domain.Task, error)
 	EnqueueAfterComplete(task domain.Task)
 	ReleaseInFlight(taskID int64)
 }
 
-type EventHandler interface {
-	Handle(ctx context.Context, event events.Event) error
-}
+// EventHandler — обработчик события; алиас к events.Handler, чтобы
+// HandlerRegistry удовлетворял events.HandlerRegistry без импорта lifecycle в events.
+type EventHandler = events.Handler
 
 type HandlerRegistry struct {
 	handlers map[events.EventType]EventHandler
@@ -84,6 +84,20 @@ func (h *BaseHandler) enqueueAfterComplete(ctx context.Context, taskID int64) er
 
 	h.tasks.EnqueueAfterComplete(task)
 	return nil
+}
+
+// completeTask — общая часть finished/failed: зафиксировать исход и вернуть задачу в план.
+func (h *BaseHandler) completeTask(ctx context.Context, event events.Event, mark func(ctx context.Context) error) error {
+	if err := mark(ctx); err != nil {
+		h.logger.Error("failed to handle task completion event",
+			zap.String("type", string(event.Type)),
+			zap.Int64("task_id", event.TaskID),
+			zap.Error(err),
+		)
+		return err
+	}
+
+	return h.enqueueAfterComplete(ctx, event.TaskID)
 }
 
 func eventError(event events.Event) string {

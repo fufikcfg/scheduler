@@ -104,7 +104,8 @@ type TaskUnsupported struct { Err error }
 | `SetEnabled(ctx, id, enabled, now)` | `MarkAsEnabled` / `MarkAsDisabled` |
 | `Reschedule(ctx, id, nextRunAt, now)` | `RunTaskNow` |
 | `UpdateDefinition(ctx, id, domain.TaskUpdate)` | `UpdateTaskFields`; `NextRunAt == nil` не трогает колонку |
-| `UnlockTask`, `MarkPending` | мёртвые `Unlock` / `MarkAsPending` (§5.1), чтобы не возвращать map |
+
+`UnlockTask` и `MarkPending` существовали только ради мёртвых `Unlock`/`MarkAsPending` из §5.1 и удалены вместе с ними.
 
 ### 3.7 `CreateTask` без контекста — сделано
 
@@ -120,83 +121,75 @@ type TaskUnsupported struct { Err error }
 
 ---
 
-## 4. Безопасность и надёжность (P1)
+## 4. Безопасность и надёжность (P1) — закрыты
 
-| # | Проблема | Где | Что сделать |
-|---|---|---|---|
-| 4.1 | Пароль БД вставляется в URL без экранирования; `sslmode=disable` захардкожен. `pgxpool.ParseConfig` вызывается уже на этой строке | `pool/config.go` `ConnString`, `pool/pool.go` | Собирать через поля `ConnConfig` (`Host`/`User`/`Password`…) или `url.UserPassword`. `DB_SSLMODE` в конфиг. Добавить `DB_MAX_CONNS`. |
-| 4.2 | IP-allowlist без CIDR и без нормализации (`::ffff:127.0.0.1`, `[::1]`) | `middleware/auth.go` | `net/netip`: `netip.ParsePrefix`, `addr.Unmap()`; принимать `10.0.0.0/8`. |
-| 4.3 | Нет проверки `Content-Type`; тело API-запроса принимает неизвестные поля. Лимит 1 МиБ уже есть (`MaxBytesReader`). `DisallowUnknownFields` включён только для `config` исполнителя | `request/decode.go` | `DisallowUnknownFields` на теле ручки (опечатка `interval_sec` вместо `intervalSec` сейчас молча игнорируется), требование `application/json`. |
-| 4.4 | Ротация логов без удержания — диск заполняется | `logger/rotate.go` | `LOGGER_MAX_FILES`/`LOGGER_MAX_AGE_DAYS`, удаление старых при ротации. Либо `lumberjack`. |
-| 4.5 | Вывод shell-задачи пишется в лог без ограничения | `handler/e_shell.go` | Лимит (например 64 КиБ) с пометкой `…(truncated)`, как уже сделано для HTTP (`trimBody`). CHECKLIST #9. |
-| 4.6 | `shell`-задачи = удалённое выполнение команд для любого с токеном | `handler/e_shell.go` | Минимум — задокументировано в `TASK_TYPES.md`; лучше флаг `APP_ALLOW_SHELL_TASKS` и/или allowlist исполняемых файлов. CHECKLIST #17. |
-| 4.7 | Request-ID в контексте под строковым ключом | `middleware/common.go`: `context.WithValue(ctx, RequestIDHeader, …)` | Типизированный ключ в `ctxkey` (staticcheck SA1029). Логгер уже кладётся через `ctxkey.Logger`. |
-| 4.8 | Логирование репозитория через `logger.FromContext` | `repository/pg/list_tasks.go`, `get_tasks_due_within.go` | В контексте SyncLoop логгера нет — вызов no-op. Убрать логирование из репозитория; ошибки и так возвращаются. |
-| 4.9 | Ошибки `Before`/`Execute` в воркере — одно и то же `task_failed` с разным источником; `defer Body.Close()` шлёт событие | `workers`, `e_http.go` | **Сделано** в §2.1: события шлёт только воркер, ровно одно на исход. |
+| # | Было | Как закрыто |
+|---|---|---|
+| 4.1 | Пароль БД вставлялся в URL без экранирования; `sslmode=disable` захардкожен; размер пула не настраивался | `ConnString` собирается через `url.UserPassword` + `net.JoinHostPort` (уже было); `DB_SSLMODE` в конфиге с валидацией `pg_sslmode` (уже было); добавлен `DB_MAX_CONNS` — применяется к `pgxpool.Config.MaxConns` в `pool/pool.go`, `0` = умолчание pgx |
+| 4.2 | IP-allowlist без CIDR и без нормализации (`::ffff:127.0.0.1`, `[::1]`) | `middleware/auth.go` переведён на `net/netip`: записи парсятся как `netip.Prefix` (CIDR) либо точный `netip.Addr`; адрес клиента нормализуется через `Unmap()`. Некорректные записи игнорируются с warning. Покрыто `tests/middleware` (CIDR, IPv4-mapped, `::1`) |
+| 4.3 | Нет проверки `Content-Type`; тело принимало неизвестные поля (`interval_sec` вместо `intervalSec` молча игнорировалось) | `request.Validate` требует `Content-Type: application/json` (с параметрами тоже подходит) → `415` через новый `apperr.ErrUnsupportedMediaType`; `DisallowUnknownFields` на теле ручки → `400` с `json: unknown field "…"`. Покрыто `tests/request` |
+| 4.4 | Ротация логов без удержания — диск заполнялся | `LOGGER_MAX_FILES` / `LOGGER_MAX_AGE_DAYS` в `LoggerConfig`; `rotatingFile.enforceRetention` при каждой ротации удаляет файлы своего потока (appName+kind) старше maxAge и лишние сверх maxFiles. `0` — без ограничения, как раньше |
+| 4.5 | Вывод shell-задачи писался в лог без ограничения | `cappedBuffer` на stdout/stderr процесса: в память, лог и событие попадает максимум 64 КиБ, дальше — пометка `...(truncated)` (как `trimBody` у HTTP, но с ограничением на входе, без чтения всего вывода). CHECKLIST #9 |
+| 4.6 | `shell`-задачи = удалённое выполнение команд для любого с токеном | Флаг `APP_ALLOW_SHELL_TASKS` (default `false`): без него исполнитель не регистрируется в `wire.go` — shell-задачу нельзя создать (неизвестный `type`), существующие при запуске получают `task_unsupported` → `DISABLED`. Задокументировано в [TASK_TYPES.md](TASK_TYPES.md) и changelog как breaking change. CHECKLIST #17 |
+| 4.7 | Request-ID в контексте под строковым ключом | Уже закрыто ранее: `context.WithValue(ctx, ctxkey.RequestID, …)`, ключ типизированный (`ctxkey.contextKey`) |
+| 4.8 | Логирование репозитория через `logger.FromContext` — no-op в контексте SyncLoop | Логирование убрано из `repository/pg/list_tasks.go` и `get_tasks_due_within.go`; ошибки и так возвращаются вызывающему |
+| 4.9 | Ошибки `Before`/`Execute` в воркере — одно и то же `task_failed` с разным источником; `defer Body.Close()` шлёт событие | Закрыто в §2.1: события шлёт только воркер, ровно одно на исход |
 
 ---
 
-## 5. Качество кода (P2)
+## 5. Качество кода (P2) — закрыты
 
-### 5.1 Мёртвый код (ни одного вызова)
+### 5.1 Мёртвый код — сделано
 
-| Символ | Файл |
+| Было | Как закрыто |
 |---|---|
-| `TaskHeap.PopTask`, `Contains`, `MarkInFlight` | `minheap/task.go` |
-| `TasksService.MarkAsPending`, `Unlock` | `service/mark_task.go` (`UpdateTask` снят в §3.6) |
-| `statuses.IsValidStatus` | `statuses/common.go` |
-| `domain.NewTask` (параметры `config`/`payload` перепутаны: в `Type` попадает `config`) | `domain/task.go` |
-| `Server.APIConfig()` | `server/server.go` — метод никто не вызывает; поле `apiConfig` при этом используется |
-| `middleware.GetMiddlewares` | `middleware/common.go` — сборка идёт через `BaseMiddlewares` + `AuthMiddleware` |
-| `Bundle.Sync` | `logger/logger.go` — `Close` синкает файлы напрямую |
-| `EventTaskCreated`, `EventTaskNextRunAt`, `EventTaskLastRunAt`, `EventTaskLockedAt`, `EventTaskLockedBy` | `events/task.go` |
-| `Config.Timezone` / `APP_TIMEZONE` | `app/config.go` (читается, нигде не применяется) |
-| колонка `anchor_at` | записывается в `CreateTask`, не читается нигде |
-| `domain.NewTaskUninitialized` ставит `NextRunAt: intervalSec` | бессмысленное значение, перезаписывается сервисом |
+| `TaskHeap.PopTask`, `Contains`, `MarkInFlight` | удалены из `schedule/queue.go` |
+| `TasksService.MarkAsPending`, `Unlock` | удалены; за ними сняты и методы репозитория `UnlockTask`/`MarkPending` из `repository/pg/update_task.go` |
+| `statuses.IsValidStatus` | удалён вместе с тестом |
+| закомментированные `domain.NewTask` и константы `EventTaskCreated`/`EventTaskNextRunAt`/… | удалены |
+| `Server.APIConfig()` | удалён метод, неиспользуемое поле `apiConfig` и параметр `NewServer` |
+| `middleware.GetMiddlewares` | удалён |
+| `Bundle.Sync` | удалён, `Close` синкает файлы напрямую |
+| `Config.Timezone` / `APP_TIMEZONE` | удалены из конфига, `.env`/`settings.xml`/примеров и документации |
+| `domain.NewTaskUninitialized` писал `intervalSec` в `NextRunAt` | поле не заполняется — `next_run_at` считает сервис |
+| колонка `anchor_at` | удалена миграцией `20261202120000_drop_anchor_at.sql`; `INSERT` в `CreateTask` и seed-миграция очищены |
 
-Удалить. `anchor_at` — миграцией `DROP COLUMN`, либо начать использовать (якорь для «расписание от фиксированной точки», чтобы интервалы не «плыли» на время выполнения — сейчас `next_run_at = finish + interval`, а не `start + interval`).
+### 5.2 Именование — сделано
 
-С ревью снято: поле `Server.middlewares` убрано; каталогов `storage/` и `out/` в дереве нет; `APP_SERVER_PORT` — рабочий fallback в `Config.ListenAddr` и описан в [CONFIGURATION.md](CONFIGURATION.md).
+| Было | Стало |
+|---|---|
+| `package appackaging` в каталоге `apppackaging` | `package apppackaging` |
+| `tasks/transport/http` → `package http` | `package taskshttp` — больше не затеняет `net/http` |
+| `internal/tasks/handler` | `internal/tasks/executor`: `HTTPExecutor`, `ShellExecutor`, `Registry`, `NewRegistry`, `GetExecutor` |
+| `internal/obshandlers` | `internal/lifecycle` |
+| `internal/loops` содержит `Observer` | `events.Bus` (`internal/events/bus.go`); `events` не импортирует `lifecycle` — реестр уходит за интерфейс `events.HandlerRegistry`, цикла нет |
+| `internal/workers/common.go` | `worker.go` |
+| `minheap.TaskHeap` | `internal/schedule`, `TaskQueue` (пакет назван по роли) |
+| `apperr.ErrConflict = "error conflict"` | `"conflict"` |
+| `TasksService.MarkAs*` vs `Unlock`/`UnlockStale` | единый глагол: `Mark*`; мёртвый `Unlock` удалён, `UnlockStale` оставлен — это разблокировка claims, а не переход состояния |
 
-### 5.2 Именование
+### 5.3 Дублирование — сделано
 
-| Сейчас | Проблема | Предложение |
-|---|---|---|
-| `package appackaging` в каталоге `apppackaging` | имя пакета ≠ каталогу | `package apppackaging` или переименовать каталог в `launcher` |
-| `internal/tasks/transport/http` → `package http` | затеняет `net/http`, который сам же импортирует | `package taskshttp` или `tasksapi` |
-| `internal/tasks/handler` | «handler» в Go-проектах обычно HTTP; здесь — исполнители задач | `internal/tasks/executor` |
-| `internal/obshandlers` | непрозрачно | `internal/tasks/lifecycle` или `internal/events/handlers` |
-| `internal/loops` содержит `Observer` | Observer — не loop | в `internal/events` (`events.Bus`) |
-| `internal/workers/common.go` | файл `common.go` с единственным типом `Worker` | `worker.go` |
-| `minheap.TaskHeap` | пакет назван по структуре данных, а не по роли | `internal/schedule` / `queue.TaskQueue` |
-| `apperr.ErrConflict = "error conflict"` | текст попадает в `description` ответа | `"conflict"` |
-| `TasksService.MarkAs*` vs `Unlock`/`UnlockStale` | смесь стилей | единый глагол |
+- `TaskFinishedHandler`/`TaskFailedHandler` — общий `BaseHandler.completeTask(ctx, event, mark)`: mark → reload → enqueue.
+- `closeTimeout`: единая точка `app.GracefulStopTimeout(cfg)` = `APP_SERVER_HTTP_TIMEOUT + APP_SHUTDOWN_GRACE + 5s`; используется и в `wire.go`, и в service-режиме (`Stop` службы, fallback 65 s при недоступном конфиге).
+- Дубль `HTTPHandler.fail`/`Worker.notifyFailed`/inline в `ShellHandler.Execute` снят ранее в §2.1 — события шлёт только воркер.
+- `hasHeader` осознанно оставлен: замена на `http.Header` изменила бы JSON-контракт `config.headers` (`map[string]string` → `map[string][]string`).
+- `scripts/linux` + `scripts/win` остаются зеркалом; переход на `mage`/`task`/Go-скрипт — отдельное решение в §9.
 
-Заголовок `X-PRIVATE-TOKEN` в `README.md` и `docs/API.md` совпадает с кодом.
+### 5.4 Типы — сделано
 
-### 5.3 Дублирование
+- `domain.Task.StatusID`/`LastStatusID`, `TaskUpdate.StatusID`, `ListFilter.StatusID`/`LastStatusID` — `statuses.StatusID` (pgx сканирует и кодирует именованный int через underlying type).
+- `TaskDTOResponse.ID` — `int64`, как остальные числа; ответ `DELETE` тоже отдаёт числовой `id`. Breaking change зафиксирован в changelog и [API.md](API.md).
+- `new(*task)` и `new(string(raw))` — осознанная привязка к Go 1.26 (`go.mod` требует `go 1.26.2`), не трогаем.
 
-- `TaskFinishedHandler.Handle` и `TaskFailedHandler.Handle` — идентичны на 80 % (mark → get → enqueue). После §3.5 сводятся к одному `completeTask(ctx, id, outcome)`.
-- `HTTPHandler.fail` ≡ `Worker.notifyFailed` ≡ inline-блок в `ShellHandler.Execute`.
-- `closeTimeout = 35s` в `app/run.go` и `35 * time.Second` в `apppackaging/service/service.go` — одна константа, лучше производная от `APP_SERVER_HTTP_TIMEOUT + grace`.
-- Откат ресурсов при ошибке сборки — один список closers в `wire.go` (§3.2).
-- `hasHeader` в `e_http.go` — есть `http.Header.Get` с канонизацией, если держать `headers` как `http.Header`.
-- `scripts/linux/*.sh` и `scripts/win/*.bat` — зеркальная логика сборки на двух языках. Вариант: `mage`/`task`/Go-скрипт `go run ./tools/build`, одинаковый на всех ОС.
+### 5.5 Мелочи — сделано
 
-### 5.4 Типы
-
-- `domain.Task.StatusID int64` при наличии `statuses.StatusID` — хранить сразу `statuses.StatusID` (pgx скан в именованный int-тип работает).
-- `TaskDTOResponse.ID string`, остальные числа — `int64`. Либо всё числами, либо везде строки; текущая асимметрия без объяснения.
-- `new(*task)` и `new(string(raw))` — синтаксис Go 1.26 (`new` от выражения). `go.mod` требует `go 1.26.2`, привязка осознанная.
-
-### 5.5 Мелочи
-
-- `SchedulerLoop.processNextTask`: при пустой куче `time.After(time.Second)` в цикле — аллокация таймера каждую секунду; достаточно ждать `Changed()` и `ctx.Done()` без таймаута.
-- `SchedulerLoop.dispatch`: при ошибке БД — `time.After(time.Second)` блокирует весь планировщик; лучше экспоненциальный backoff и не блокировать другие задачи.
-- `Observer.Send` — `recover()` на отправку в закрытый канал рядом с флагом `closed`. С флагом под мьютексом и `select` на `done` можно обойтись без паники: гонка «проверил `closed` → `Stop` закрыл канал → отправка» всё ещё закрывается `recover`.
-- `ListTasks` делает два запроса (`COUNT(*)` + `SELECT`) без транзакции — `total` может не совпасть с данными при конкурентной записи. Для админ-API приемлемо; альтернатива — `COUNT(*) OVER()`.
-- `GetTasksDueWithin(seconds int)` — принимает `int`, вызывающий конвертирует `Duration` → `int(Seconds())`; принимать `time.Duration`.
-- `format.go`: формат `inline` пишет CRLF и в файл на Linux — для `grep`/`tail` неудобно; `\n` на Unix, `\r\n` только на Windows (или только для stdout).
+- `SchedulerLoop.processNextTask`: пустая куча ждёт только `Changed()` и `ctx.Done()` — секундный таймер убран.
+- `SchedulerLoop.dispatch`: экспоненциальный backoff при ошибке claim (1 с → 30 с, сброс после первого успешного обращения к БД) вместо фиксированной секунды.
+- `events.Bus.Send` без `recover`: отправка держит `RLock` на весь `send`, канал закрывается только в `Stop` под полной блокировкой — гонки «проверил `closed` → канал закрыт» не существует.
+- `ListTasks` — один запрос с `COUNT(*) OVER ()` вместо пары `COUNT(*)` + `SELECT`; `total` всегда консистентен с данными. Общий список полей сканирования — `taskScanDests`.
+- `GetTasksDueWithin` принимает `time.Duration` на всей цепочке: репозиторий → сервис → `loops.DueTaskSource` (вызывающий больше не конвертирует `Duration` → `int`).
+- `format.go`: `inline`-формат пишет LF на Unix и CRLF только на Windows.
 
 ---
 
@@ -224,7 +217,7 @@ type TaskUnsupported struct { Err error }
 | 7.1 | `CREATE UNIQUE INDEX idx_tasks_name ON tasks (name)` | сделано в начальной миграции |
 | 7.2 | `config VARCHAR` → `JSONB` (+ `CHECK (jsonb_typeof(config) = 'object')`) | открыто: валидность JSON гарантирует БД, появляются запросы по содержимому |
 | 7.3 | `CHECK (interval_sec >= 0)`, `CHECK ((locked_by IS NULL) = (locked_at IS NULL))` | открыто: инварианты сейчас только в коде |
-| 7.4 | `anchor_at` — удалить или использовать (§5.1) | открыто |
+| 7.4 | `anchor_at` — удалить или использовать (§5.1) | сделано: колонка удалена миграцией `20261202120000_drop_anchor_at.sql` |
 | 7.5 | `BIGINT` unix-секунды → `TIMESTAMPTZ` | открыто: если менять — вместе с API (`RFC3339` вместо чисел) |
 | 7.6 | Встроить миграции (`embed` + goose как библиотека): `scheduler migrate up` | сделано: `migrations/embed.go`, `internal/migrate`, `make migrate` вызывает бинарник |
 | 7.7 | Seed отдельно от DDL | сделано: `migrations/seed/`, `scheduler seed` |
@@ -255,7 +248,7 @@ type TaskUnsupported struct { Err error }
 
 ## 9. Инструменты и процесс
 
-- `golangci-lint` с `errcheck`, `staticcheck`, `govet`, `gocritic`, `revive`; `.golangci.yml` в репозиторий. Поймает §4.7, неиспользуемый код, `ctx` в структуре.
+- `golangci-lint` с `errcheck`, `staticcheck`, `govet`, `gocritic`, `revive`; `.golangci.yml` в репозиторий. Поймает неиспользуемый код, `ctx` в структуре.
 - `Makefile`: цели `test`, `lint`, `fmt`. `make migrate` и `make seed` уже гоняют встроенный goose. `make run` по-прежнему делает `go mod tidy` при каждом запуске (`scripts/linux/run.sh`) — убрать (меняет `go.sum` под ногами).
 - CI уже в [`.github/workflows/ci.yml`](../.github/workflows/ci.yml): `go test -race`, `go vet` обоих тегов, сборка linux/windows. Релиз по тегу `v*` — [`.github/workflows/release.yml`](../.github/workflows/release.yml). `golangci-lint` не подключён: открытые пункты этого файла его уронят.
 - `Dockerfile` (пример — в `DEPLOYMENT.md` §6) и сервис `scheduler` в `compose.yaml` рядом с Postgres. Встроенные миграции уже позволяют гонять `scheduler migrate up` внутри контейнера — абзац `DEPLOYMENT.md` §6 про внешний goose устарел.
@@ -287,6 +280,8 @@ migrations/      только DDL; seed отдельно                        
 
 `TaskClaimer`, `DueTaskSource` и `TaskStateWriter` уже отвязали циклы и обработчики событий от `*service.TasksService` (§3.1). Дальше — только перенос пакетов, не смена направления.
 
+Переименования §5.2 выполнены: `minheap` → `schedule` (`TaskQueue`), `tasks/handler` → `tasks/executor`, `obshandlers` → `lifecycle`, Observer → `events.Bus`. Отступление от схемы выше: `Bus` живёт в `events`, а не в `lifecycle` — так реестр уходит за интерфейс `events.HandlerRegistry`, и цикла импортов нет. Остались слияние `schedule`+`loops`+`workers` в `scheduler`, объединение `events`+`lifecycle`, пакеты `api/` и `launcher/` — чистый перенос.
+
 ---
 
 ## 11. Порядок работ
@@ -296,16 +291,16 @@ migrations/      только DDL; seed отдельно                        
 | Этап | Содержание | Пункты | Риск | Оценка |
 |---|---|---|---|---|
 | **0. Страховка** | Тесты на чистые функции (§8) — часть уже в `tests/`, см. [IDEAS.md](IDEAS.md); хореография воркера — `tests/workers`. Дальше `golangci-lint` и CI. Интеграционный сценарий с базой всё ещё открыт | §8, §9 | нет | 1–2 д |
-| **2. Чистка** | Удалить мёртвый код (§5.1); переименования пакетов (§5.2) — чисто механически | §5.1, §5.2 | низкий, большой diff | 0.5–1 д |
+| **2. Чистка** | Мёртвый код (§5.1) удалён; переименования пакетов (§5.2) выполнены механически | §5.1, §5.2 | — | **сделано** |
 | **3. Конфигурация** | Пакет `config`, одна загрузка, типизированные duration, `ResolveAppDir`, приоритет env > `.env` > xml | §3.3, §3.4 | — | сделано |
 | **4. Исполнители и события** | Узкий `Executor`; воркер владеет жизненным циклом; `next_run_at` считается в SQL; finished/failed-обработчики объединены через `enqueueAfterComplete`; типизированные события вместо `map[string]any` | §2.1, §4.9, §3.5, §5.3 | — | **сделано** (плюс тесты `tests/workers`) |
-| **5. Репозиторий и сервис** | Явные методы вместо `map[string]any`; `ctx` в `CreateTask`; `ListFilter` в домен; интерфейсы для `SyncLoop`/`obshandlers`; куча без наружного `heap.Interface` | §3.6, §3.7, §3.1, §3.8 | — | **сделано** |
+| **5. Репозиторий и сервис** | Явные методы вместо `map[string]any`; `ctx` в `CreateTask`; `ListFilter` в домен; интерфейсы для `SyncLoop`/`lifecycle`; куча без наружного `heap.Interface` | §3.6, §3.7, §3.1, §3.8 | — | **сделано** |
 | **6. App lifecycle** | `NewApp` без горутин и `Run/Close` уже есть; grace-период остановки и прерванные задачи → `PENDING` сделаны в §2.2 | §2.2 | — | **сделано** |
 | **7. API** | `/health`, `/ready`; `DELETE → 204`; OpenAPI. `config` как объект, детали валидации в `fields`, `APP_API_MAX_LIMIT` как default — сделаны в §2.4–2.6, breaking changes объявлены в changelog | §6, §2.4–2.6 (закрыты) | средний | 1–2 д |
-| **8. Надёжность** | Retention логов, лимит вывода shell, CIDR в allowlist, `DB_SSLMODE`, backoff в планировщике, `DisallowUnknownFields` на теле API | §4.1–4.5, §4.3, §5.5 | низкий | 1–2 д |
-| **9. БД и инструменты** | `JSONB`, `CHECK`-ограничения, `anchor_at`, Dockerfile, единый build-скрипт, правка `DEPLOYMENT.md` | §7.2–7.5, §9 | средний: миграция данных | 1–2 д |
+| **8. Надёжность** | Retention логов, лимит вывода shell, CIDR в allowlist, `DB_SSLMODE`/`DB_MAX_CONNS`, `DisallowUnknownFields` и `Content-Type` на теле API, флаг `APP_ALLOW_SHELL_TASKS` закрыты в §4; backoff в планировщике — в §5.5 | §4, §5.5 | — | **сделано** |
+| **9. БД и инструменты** | `JSONB`, `CHECK`-ограничения, Dockerfile, единый build-скрипт, правка `DEPLOYMENT.md`. `anchor_at` удалён в §5.1 | §7.2–7.5, §9 | средний: миграция данных | 1–2 д |
 
-Итого ~4–8 дней после закрытых §2 и §3. Этап 2 можно делать в любой момент; этапы 4, 5 и 6 закрыты. `/health` (§6.1) больше не ждёт правки роутера и может войти в этап 7 отдельно.
+Итого ~4–8 дней после закрытых §2 и §3. Этапы 2, 4, 5, 6 и 8 закрыты. `/health` (§6.1) больше не ждёт правки роутера и может войти в этап 7 отдельно.
 
 ---
 

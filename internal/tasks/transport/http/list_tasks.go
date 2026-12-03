@@ -1,4 +1,4 @@
-package http
+package taskshttp
 
 import (
 	"net/http"
@@ -50,11 +50,10 @@ func (h *TasksHandler) ListTasks(w http.ResponseWriter, r *http.Request) {
 			)
 			return
 		}
-		statusID := int64(status)
 		if status == statuses.StatusSuccess || status == statuses.StatusFailed {
-			filter.LastStatusID = &statusID
+			filter.LastStatusID = &status
 		} else {
-			filter.StatusID = &statusID
+			filter.StatusID = &status
 		}
 	}
 

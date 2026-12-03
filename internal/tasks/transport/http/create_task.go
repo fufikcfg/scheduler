@@ -1,4 +1,4 @@
-package http
+package taskshttp
 
 import (
 	"net/http"

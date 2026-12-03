@@ -1,4 +1,4 @@
-package handler
+package executor
 
 import (
 	"context"
@@ -17,13 +17,13 @@ type ShellConfig struct {
 	Timeout int      `json:"timeout_seconds,omitempty"`
 }
 
-type ShellHandler struct{}
+type ShellExecutor struct{}
 
-func NewShellHandler() *ShellHandler {
-	return &ShellHandler{}
+func NewShellExecutor() *ShellExecutor {
+	return &ShellExecutor{}
 }
 
-func (h *ShellHandler) ValidateConfig(config *string) error {
+func (h *ShellExecutor) ValidateConfig(config *string) error {
 	_, err := parseShellConfig(config)
 	return err
 }
@@ -51,7 +51,7 @@ func parseShellConfig(config *string) (ShellConfig, error) {
 	return cfg, nil
 }
 
-func (h *ShellHandler) Execute(ctx context.Context, task domain.Task) (Result, error) {
+func (h *ShellExecutor) Execute(ctx context.Context, task domain.Task) (Result, error) {
 	cfg, err := parseShellConfig(task.Config)
 	if err != nil {
 		return Result{}, fmt.Errorf("task %d: %w", task.ID, err)
@@ -69,13 +69,16 @@ func (h *ShellHandler) Execute(ctx context.Context, task domain.Task) (Result, e
 	if cfg.WorkDir != "" {
 		cmd.Dir = cfg.WorkDir
 	}
+	var output cappedBuffer
+	cmd.Stdout = &output
+	cmd.Stderr = &output
 
 	start := time.Now()
-	output, err := cmd.CombinedOutput()
+	err = cmd.Run()
 	duration := time.Since(start)
 
 	result := Result{
-		Output: string(output),
+		Output: output.String(),
 		Meta:   map[string]any{"duration": duration.String()},
 	}
 
@@ -83,4 +86,35 @@ func (h *ShellHandler) Execute(ctx context.Context, task domain.Task) (Result, e
 		return result, fmt.Errorf("exit error: %w", err)
 	}
 	return result, nil
+}
+
+// shellOutputLimit ограничивает вывод shell-задачи, попадающий в лог и событие.
+const shellOutputLimit = 64 << 10
+
+// cappedBuffer собирает stdout/stderr процесса, не превышая лимит в памяти;
+// хвост сверх лимита отбрасывается, а в String добавляется пометка.
+type cappedBuffer struct {
+	buf       []byte
+	truncated bool
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if rest := shellOutputLimit - len(b.buf); rest > 0 {
+		if len(p) > rest {
+			b.buf = append(b.buf, p[:rest]...)
+			b.truncated = true
+		} else {
+			b.buf = append(b.buf, p...)
+		}
+	} else {
+		b.truncated = true
+	}
+	return len(p), nil
+}
+
+func (b *cappedBuffer) String() string {
+	if b.truncated {
+		return string(b.buf) + "...(truncated)"
+	}
+	return string(b.buf)
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/app"
+	"github.com/fufikcfg/scheduler/internal/config"
 	kservice "github.com/kardianos/service"
 )
 
@@ -42,9 +43,20 @@ func (p *program) Stop(s kservice.Service) error {
 
 	select {
 	case <-p.done:
-	case <-time.After(35 * time.Second):
+	case <-time.After(stopTimeout()):
 	}
 	return nil
+}
+
+// stopTimeout — та же производная от конфига, что и у binary-режима
+// (app.GracefulStopTimeout). Конфиг уже читался на Start; если повторное
+// чтение не удалось, ждём дефолтный потолок (30s HTTP + 30s grace + 5s).
+func stopTimeout() time.Duration {
+	cfg, err := config.Load()
+	if err != nil {
+		return 65 * time.Second
+	}
+	return app.GracefulStopTimeout(cfg)
 }
 
 func Main() error {

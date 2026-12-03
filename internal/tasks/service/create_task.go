@@ -22,9 +22,9 @@ func (s *TasksService) CreateTask(ctx context.Context, task domain.Task) (domain
 	task.UpdatedAt = now
 	task.NextRunAt = now + task.IntervalSec
 	if task.Enabled {
-		task.StatusID = int64(statuses.StatusPending)
+		task.StatusID = statuses.StatusPending
 	} else {
-		task.StatusID = int64(statuses.StatusDisabled)
+		task.StatusID = statuses.StatusDisabled
 	}
 
 	created, inserted, err := s.tasksRepository.CreateTask(ctx, task)

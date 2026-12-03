@@ -1,6 +1,6 @@
 //go:build !service
 
-package appackaging
+package apppackaging
 
 import "github.com/fufikcfg/scheduler/internal/apppackaging/binary"
 

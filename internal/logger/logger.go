@@ -35,11 +35,11 @@ func NewBundle(cfg config.LoggerConfig) (*Bundle, error) {
 		return nil, fmt.Errorf("failed to create directory: %w", err)
 	}
 
-	runtimeFile, err := newRotatingFile(cfg.Path, cfg.AppName, kindRuntime, cfg.MaxBytes)
+	runtimeFile, err := newRotatingFile(cfg.Path, cfg.AppName, kindRuntime, cfg.MaxBytes, cfg.MaxFiles, cfg.MaxAge())
 	if err != nil {
 		return nil, err
 	}
-	apiFile, err := newRotatingFile(cfg.Path, cfg.AppName, kindAPI, cfg.MaxBytes)
+	apiFile, err := newRotatingFile(cfg.Path, cfg.AppName, kindAPI, cfg.MaxBytes, cfg.MaxFiles, cfg.MaxAge())
 	if err != nil {
 		_ = runtimeFile.Close()
 		return nil, err
@@ -104,21 +104,6 @@ func FromContext(ctx context.Context) *Logger {
 		return &Logger{Logger: zap.NewNop()}
 	}
 	return logger
-}
-
-func (b *Bundle) Sync() error {
-	var first error
-	if b.Runtime != nil {
-		if err := b.Runtime.Sync(); err != nil && first == nil {
-			first = err
-		}
-	}
-	if b.API != nil {
-		if err := b.API.Sync(); err != nil && first == nil {
-			first = err
-		}
-	}
-	return first
 }
 
 func (b *Bundle) Close() {

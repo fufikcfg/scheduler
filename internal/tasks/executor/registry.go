@@ -1,4 +1,4 @@
-package handler
+package executor
 
 import (
 	"fmt"
@@ -12,7 +12,7 @@ type Registry struct {
 	mu       sync.RWMutex
 }
 
-func NewHandlerRegistry() *Registry {
+func NewRegistry() *Registry {
 	return &Registry{
 		handlers: make(map[string]Executor),
 	}
@@ -24,20 +24,20 @@ func (r *Registry) Register(taskType string, handler Executor) {
 	r.handlers[taskType] = handler
 }
 
-func (r *Registry) GetHandler(taskType string) (Executor, error) {
+func (r *Registry) GetExecutor(taskType string) (Executor, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
 	handler, exist := r.handlers[taskType]
 	if !exist {
-		return nil, fmt.Errorf("handler not found for task type: %s", taskType)
+		return nil, fmt.Errorf("executor not found for task type: %s", taskType)
 	}
 
 	return handler, nil
 }
 
 func (r *Registry) ValidateConfig(taskType string, config *string) error {
-	handler, err := r.GetHandler(taskType)
+	handler, err := r.GetExecutor(taskType)
 	if err != nil {
 		return apperr.NewValidationError(apperr.FieldError{
 			Name:    "type",

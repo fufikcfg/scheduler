@@ -36,10 +36,6 @@ func BaseMiddlewares(log *logger.Logger) []Middleware {
 	}
 }
 
-func GetMiddlewares(log *logger.Logger, auth AuthConfig) []Middleware {
-	return append(BaseMiddlewares(log), Auth(auth.APIKey, auth.AllowIPs, log))
-}
-
 func AuthMiddleware(log *logger.Logger, auth AuthConfig) Middleware {
 	return Auth(auth.APIKey, auth.AllowIPs, log)
 }

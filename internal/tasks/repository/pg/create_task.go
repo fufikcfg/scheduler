@@ -23,14 +23,14 @@ func (r *TasksRepository) CreateTask(ctx context.Context, task domain.Task) (dom
 		task.NextRunAt = now + task.IntervalSec
 	}
 	if task.StatusID == 0 {
-		task.StatusID = int64(statuses.StatusPending)
+		task.StatusID = statuses.StatusPending
 	}
 
 	query := `
 		INSERT INTO tasks (
 		    name, enabled, type, config, status_id,
-		    anchor_at, interval_sec, next_run_at, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		    interval_sec, next_run_at, created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (name) DO NOTHING
 		RETURNING` + taskColumns
 
@@ -45,7 +45,6 @@ func (r *TasksRepository) CreateTask(ctx context.Context, task domain.Task) (dom
 		task.Type,
 		task.Config,
 		task.StatusID,
-		now,
 		task.IntervalSec,
 		task.NextRunAt,
 		task.CreatedAt,

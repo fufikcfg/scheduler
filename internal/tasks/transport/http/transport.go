@@ -1,4 +1,4 @@
-package http
+package taskshttp
 
 import (
 	"context"
@@ -20,8 +20,8 @@ type TasksService interface {
 	ListTasks(ctx context.Context, filter domain.ListFilter) (domain.ListResult, error)
 	UpdateTaskFields(ctx context.Context, taskID int64, update service.TaskUpdate) (domain.Task, error)
 	DeleteTask(ctx context.Context, taskID int64) error
-	MarkAsEnabled(ctx context.Context, taskID int64) error
-	MarkAsDisabled(ctx context.Context, taskID int64) error
+	MarkEnabled(ctx context.Context, taskID int64) error
+	MarkDisabled(ctx context.Context, taskID int64) error
 	RunTaskNow(ctx context.Context, taskID int64) (domain.Task, error)
 }
 

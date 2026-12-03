@@ -26,9 +26,9 @@ type envelope struct {
 }
 
 type errorData struct {
-	Message     string             `json:"message"`
-	Code        int                `json:"code"`
-	Description string             `json:"description"`
+	Message     string              `json:"message"`
+	Code        int                 `json:"code"`
+	Description string              `json:"description"`
 	Fields      []apperr.FieldError `json:"fields"`
 }
 
@@ -121,6 +121,8 @@ func mapError(err error) (int, string, []apperr.FieldError) {
 		return http.StatusUnauthorized, apperr.ErrUnauthorized.Error(), nil
 	case errors.Is(err, apperr.ErrForbidden):
 		return http.StatusForbidden, apperr.ErrForbidden.Error(), nil
+	case errors.Is(err, apperr.ErrUnsupportedMediaType):
+		return http.StatusUnsupportedMediaType, apperr.ErrUnsupportedMediaType.Error(), nil
 	default:
 		return http.StatusInternalServerError, "internal server error", nil
 	}

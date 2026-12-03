@@ -60,9 +60,9 @@ func (s *TasksService) UpdateTaskFields(ctx context.Context, taskID int64, updat
 	}
 	if update.Enabled != nil {
 		if *update.Enabled {
-			def.StatusID = int64(statuses.StatusPending)
+			def.StatusID = statuses.StatusPending
 		} else {
-			def.StatusID = int64(statuses.StatusDisabled)
+			def.StatusID = statuses.StatusDisabled
 			s.heap.Remove(taskID)
 			s.heap.ClearInFlight(taskID)
 		}

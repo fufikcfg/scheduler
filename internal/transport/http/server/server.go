@@ -15,7 +15,6 @@ import (
 )
 
 type Server struct {
-	apiConfig       APIConfig
 	logger          *logger.Logger
 	router          *Router
 	server          *http.Server
@@ -25,7 +24,6 @@ type Server struct {
 
 func NewServer(
 	cfg config.ServerConfig,
-	apiConfig APIConfig,
 	logger *logger.Logger,
 	auth middleware.AuthConfig,
 ) *Server {
@@ -35,7 +33,6 @@ func NewServer(
 		middleware.AuthMiddleware(logger, auth),
 	)
 	return &Server{
-		apiConfig:       apiConfig,
 		logger:          logger,
 		router:          router,
 		shutdownTimeout: cfg.ShutdownTimeout,
@@ -52,10 +49,6 @@ func NewServer(
 
 func (s *Server) Router() *Router {
 	return s.router
-}
-
-func (s *Server) APIConfig() APIConfig {
-	return s.apiConfig
 }
 
 func (s *Server) Listen() error {

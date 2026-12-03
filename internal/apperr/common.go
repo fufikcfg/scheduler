@@ -7,11 +7,12 @@ import (
 )
 
 var (
-	ErrNotFound        = errors.New("not found")
-	ErrInvalidArgument = errors.New("invalid argument")
-	ErrConflict        = errors.New("error conflict")
-	ErrUnauthorized    = errors.New("unauthorized")
-	ErrForbidden       = errors.New("forbidden")
+	ErrNotFound             = errors.New("not found")
+	ErrInvalidArgument      = errors.New("invalid argument")
+	ErrConflict             = errors.New("conflict")
+	ErrUnauthorized         = errors.New("unauthorized")
+	ErrForbidden            = errors.New("forbidden")
+	ErrUnsupportedMediaType = errors.New("unsupported media type")
 )
 
 type FieldError struct {

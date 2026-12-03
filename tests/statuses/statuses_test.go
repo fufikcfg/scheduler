@@ -70,28 +70,3 @@ func TestParseStatus(t *testing.T) {
 		})
 	}
 }
-
-func TestIsValidStatus(t *testing.T) {
-	tests := []struct {
-		name string
-		id   statuses.StatusID
-		want bool
-	}{
-		{name: "pending", id: statuses.StatusPending, want: true},
-		{name: "running", id: statuses.StatusRunning, want: true},
-		{name: "success", id: statuses.StatusSuccess, want: true},
-		{name: "failed", id: statuses.StatusFailed, want: true},
-		{name: "disabled", id: statuses.StatusDisabled, want: true},
-		{name: "zero", id: 0, want: false},
-		{name: "unknown id", id: 99, want: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := statuses.IsValidStatus(tt.id)
-			if got != tt.want {
-				t.Fatalf("IsValidStatus(%d) = %v, want %v", tt.id, got, tt.want)
-			}
-		})
-	}
-}

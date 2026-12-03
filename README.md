@@ -128,7 +128,6 @@ bin\scripts\service_uninstall.bat
 | `APP_LOCK_TIMEOUT` | Через сколько снимать зависшую блокировку |
 | `APP_WORKER_LIMIT` | Число worker |
 | `APP_JOB_BUFFER` | Размер очереди jobs |
-| `APP_TIMEZONE` | Часовой пояс |
 | `APP_SERVER_URL` | Адрес HTTP |
 | `APP_SERVER_HTTP_TIMEOUT` | Таймаут остановки сервера |
 | `APP_API_MAX_LIMIT` | Опциональный потолок `?limit=`; пусто = без ограничения |

@@ -8,14 +8,14 @@ import (
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
-	"github.com/fufikcfg/scheduler/internal/tasks/handler"
+	"github.com/fufikcfg/scheduler/internal/tasks/executor"
 	"go.uber.org/zap"
 )
 
 type Worker struct {
 	logger   *logger.Logger
 	jobs     chan *domain.Task
-	registry *handler.Registry
+	registry *executor.Registry
 	sink     events.Sink
 	limit    int
 	grace    time.Duration
@@ -25,7 +25,7 @@ type Worker struct {
 func NewWorker(
 	logger *logger.Logger,
 	jobs chan *domain.Task,
-	registry *handler.Registry,
+	registry *executor.Registry,
 	sink events.Sink,
 	limit int,
 	grace time.Duration,
@@ -64,7 +64,7 @@ func (w *Worker) run(ctx context.Context, id int) {
 }
 
 func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID int) {
-	executor, err := w.registry.GetHandler(task.Type)
+	exec, err := w.registry.GetExecutor(task.Type)
 	if err != nil {
 		w.logger.Error("no executor for task type, disabling task",
 			zap.Int64("task_id", task.ID),
@@ -81,7 +81,7 @@ func (w *Worker) executeTask(ctx context.Context, task *domain.Task, workerID in
 	watched := make(chan struct{})
 	go w.cancelAfterGrace(ctx, execCtx, cancel, watched)
 
-	result, execErr := executor.Execute(execCtx, *task)
+	result, execErr := exec.Execute(execCtx, *task)
 	interrupted := execCtx.Err() == context.Canceled && ctx.Err() != nil
 	cancel()
 	<-watched
@@ -134,7 +134,7 @@ func (w *Worker) cancelAfterGrace(
 	}
 }
 
-func (w *Worker) logResult(task *domain.Task, result handler.Result) {
+func (w *Worker) logResult(task *domain.Task, result executor.Result) {
 	fields := make([]zap.Field, 0, len(result.Meta)+3)
 	fields = append(fields,
 		zap.Int64("task_id", task.ID),

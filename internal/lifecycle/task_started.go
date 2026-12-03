@@ -1,4 +1,4 @@
-package obshandlers
+package lifecycle
 
 import (
 	"context"
@@ -24,7 +24,7 @@ func NewTaskStartedHandler(
 
 func (h *TaskStartedHandler) Handle(ctx context.Context, event events.Event) error {
 	lockedBy := workerLockOwner(event)
-	err := h.tasks.MarkAsStarted(ctx, event.TaskID, lockedBy)
+	err := h.tasks.MarkStarted(ctx, event.TaskID, lockedBy)
 	if err != nil {
 		h.logger.Error("failed to handle task started event",
 			zap.Int64("task_id", event.TaskID),

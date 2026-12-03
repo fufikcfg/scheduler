@@ -76,12 +76,6 @@ func NewTaskUnsupported(taskID int64, err error) Event {
 }
 
 const (
-	// На будущее, сейчас не используется
-	//EventTaskCreated     EventType = "task_created"
-	//EventTaskNextRunAt   EventType = "task_next_run_at"
-	//EventTaskLastRunAt   EventType = "task_last_run_at"
-	//EventTaskLockedAt    EventType = "task_locked_at"
-	//EventTaskLockedBy    EventType = "task_locked_by"
 	EventTaskStarted     EventType = "task_started"
 	EventTaskFinished    EventType = "task_finished"
 	EventTaskFailed      EventType = "task_failed"

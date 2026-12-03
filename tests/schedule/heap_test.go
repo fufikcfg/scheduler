@@ -1,14 +1,14 @@
-package minheap_test
+package schedule_test
 
 import (
 	"testing"
 
-	"github.com/fufikcfg/scheduler/internal/minheap"
+	"github.com/fufikcfg/scheduler/internal/schedule"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
-func TestTaskHeapUpsertOrdersByNextRunThenID(t *testing.T) {
-	h := minheap.NewTaskHeap()
+func TestTaskQueueUpsertOrdersByNextRunThenID(t *testing.T) {
+	h := schedule.NewTaskQueue()
 	h.Upsert(task(2, 100, "later"))
 	h.Upsert(task(5, 50, "sooner"))
 	h.Upsert(task(1, 100, "same time, smaller id"))
@@ -25,8 +25,8 @@ func TestTaskHeapUpsertOrdersByNextRunThenID(t *testing.T) {
 	}
 }
 
-func TestTaskHeapUpsertReplacesSameID(t *testing.T) {
-	h := minheap.NewTaskHeap()
+func TestTaskQueueUpsertReplacesSameID(t *testing.T) {
+	h := schedule.NewTaskQueue()
 	h.Upsert(task(7, 100, "first"))
 	h.Upsert(task(7, 40, "second"))
 
@@ -39,8 +39,8 @@ func TestTaskHeapUpsertReplacesSameID(t *testing.T) {
 	}
 }
 
-func TestTaskHeapStoresCopies(t *testing.T) {
-	h := minheap.NewTaskHeap()
+func TestTaskQueueStoresCopies(t *testing.T) {
+	h := schedule.NewTaskQueue()
 	original := task(3, 10, "original")
 	h.Upsert(original)
 	original.Name = "changed outside"
@@ -57,8 +57,8 @@ func TestTaskHeapStoresCopies(t *testing.T) {
 	}
 }
 
-func TestTaskHeapPopDueMarksInFlight(t *testing.T) {
-	h := minheap.NewTaskHeap()
+func TestTaskQueuePopDueMarksInFlight(t *testing.T) {
+	h := schedule.NewTaskQueue()
 	h.Upsert(task(4, 100, "due"))
 	h.Upsert(task(8, 300, "future"))
 
@@ -91,8 +91,8 @@ func TestTaskHeapPopDueMarksInFlight(t *testing.T) {
 	}
 }
 
-func TestTaskHeapClearAndExpireInFlight(t *testing.T) {
-	h := minheap.NewTaskHeap()
+func TestTaskQueueClearAndExpireInFlight(t *testing.T) {
+	h := schedule.NewTaskQueue()
 	h.Upsert(task(1, 10, "a"))
 	h.Upsert(task(2, 20, "b"))
 	h.PopDueAndMarkInFlight(10)
@@ -112,8 +112,8 @@ func TestTaskHeapClearAndExpireInFlight(t *testing.T) {
 	}
 }
 
-func TestTaskHeapIndexSurvivesRemoveAndUpsert(t *testing.T) {
-	h := minheap.NewTaskHeap()
+func TestTaskQueueIndexSurvivesRemoveAndUpsert(t *testing.T) {
+	h := schedule.NewTaskQueue()
 	h.Upsert(task(1, 30, "a"))
 	h.Upsert(task(2, 10, "b"))
 	h.Upsert(task(3, 20, "c"))
@@ -136,8 +136,8 @@ func TestTaskHeapIndexSurvivesRemoveAndUpsert(t *testing.T) {
 	}
 }
 
-func TestTaskHeapRemove(t *testing.T) {
-	h := minheap.NewTaskHeap()
+func TestTaskQueueRemove(t *testing.T) {
+	h := schedule.NewTaskQueue()
 	h.Upsert(task(1, 10, "a"))
 	h.Upsert(task(2, 20, "b"))
 
@@ -150,8 +150,8 @@ func TestTaskHeapRemove(t *testing.T) {
 	}
 }
 
-func TestTaskHeapChangedSignalsOnceUntilRead(t *testing.T) {
-	h := minheap.NewTaskHeap()
+func TestTaskQueueChangedSignalsOnceUntilRead(t *testing.T) {
+	h := schedule.NewTaskQueue()
 
 	h.Upsert(task(1, 10, "a"))
 	h.Upsert(task(2, 20, "b"))
@@ -162,8 +162,8 @@ func TestTaskHeapChangedSignalsOnceUntilRead(t *testing.T) {
 	assertSignaled(t, h)
 }
 
-func TestTaskHeapEmpty(t *testing.T) {
-	h := minheap.NewTaskHeap()
+func TestTaskQueueEmpty(t *testing.T) {
+	h := schedule.NewTaskQueue()
 	if h.Peek() != nil {
 		t.Fatalf("peek empty = %+v, want nil", h.Peek())
 	}
@@ -175,7 +175,7 @@ func TestTaskHeapEmpty(t *testing.T) {
 	}
 }
 
-func popDueIDs(t *testing.T, h *minheap.TaskHeap, now int64) []int64 {
+func popDueIDs(t *testing.T, h *schedule.TaskQueue, now int64) []int64 {
 	t.Helper()
 	var ids []int64
 	for {
@@ -187,7 +187,7 @@ func popDueIDs(t *testing.T, h *minheap.TaskHeap, now int64) []int64 {
 	}
 }
 
-func assertSignaled(t *testing.T, h *minheap.TaskHeap) {
+func assertSignaled(t *testing.T, h *schedule.TaskQueue) {
 	t.Helper()
 	select {
 	case <-h.Changed():
@@ -196,7 +196,7 @@ func assertSignaled(t *testing.T, h *minheap.TaskHeap) {
 	}
 }
 
-func assertQuiet(t *testing.T, h *minheap.TaskHeap) {
+func assertQuiet(t *testing.T, h *schedule.TaskQueue) {
 	t.Helper()
 	select {
 	case <-h.Changed():

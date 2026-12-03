@@ -1,4 +1,4 @@
-package obshandlers
+package lifecycle
 
 import (
 	"context"
@@ -22,7 +22,7 @@ func NewTaskInterruptedHandler(
 }
 
 func (h *TaskInterruptedHandler) Handle(ctx context.Context, event events.Event) error {
-	if err := h.tasks.MarkAsInterrupted(ctx, event.TaskID); err != nil {
+	if err := h.tasks.MarkInterrupted(ctx, event.TaskID); err != nil {
 		h.logger.Error("failed to handle task interrupted event",
 			zap.Int64("task_id", event.TaskID),
 			zap.Error(err),
@@ -46,7 +46,7 @@ func NewTaskUnsupportedHandler(
 }
 
 func (h *TaskUnsupportedHandler) Handle(ctx context.Context, event events.Event) error {
-	if err := h.tasks.MarkAsUnsupported(ctx, event.TaskID, eventError(event)); err != nil {
+	if err := h.tasks.MarkUnsupported(ctx, event.TaskID, eventError(event)); err != nil {
 		h.logger.Error("failed to handle task unsupported event",
 			zap.Int64("task_id", event.TaskID),
 			zap.Error(err),

@@ -1,14 +1,14 @@
-package handler_test
+package executor_test
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/fufikcfg/scheduler/internal/tasks/handler"
+	"github.com/fufikcfg/scheduler/internal/tasks/executor"
 )
 
 func TestShellValidateConfig(t *testing.T) {
-	h := handler.NewShellHandler()
+	h := executor.NewShellExecutor()
 
 	tests := []struct {
 		name    string
@@ -33,7 +33,7 @@ func TestShellValidateConfig(t *testing.T) {
 }
 
 func TestHTTPValidateConfig(t *testing.T) {
-	h := handler.NewHTTPHandler()
+	h := executor.NewHTTPExecutor()
 
 	tests := []struct {
 		name    string
@@ -61,7 +61,7 @@ func TestHTTPValidateConfig(t *testing.T) {
 }
 
 func TestRegistryValidateConfig(t *testing.T) {
-	reg := handler.NewHandlerRegistry()
+	reg := executor.NewRegistry()
 	raw := ptr(`{"command":"echo"}`)
 
 	err := reg.ValidateConfig("shell", raw)
@@ -69,7 +69,7 @@ func TestRegistryValidateConfig(t *testing.T) {
 		t.Fatalf("err = %v, want unknown task type", err)
 	}
 
-	reg.Register("shell", handler.NewShellHandler())
+	reg.Register("shell", executor.NewShellExecutor())
 	if err := reg.ValidateConfig("shell", raw); err != nil {
 		t.Fatal(err)
 	}

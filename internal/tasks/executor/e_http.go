@@ -1,4 +1,4 @@
-package handler
+package executor
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
-type HTTPHandler struct {
+type HTTPExecutor struct {
 	client *http.Client
 }
 
@@ -30,8 +30,8 @@ type HTTPConfig struct {
 	ExpectedStatuses []int             `json:"expected_statuses,omitempty"`
 }
 
-func NewHTTPHandler() *HTTPHandler {
-	return &HTTPHandler{
+func NewHTTPExecutor() *HTTPExecutor {
+	return &HTTPExecutor{
 		client: &http.Client{
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if len(via) >= 5 {
@@ -46,12 +46,12 @@ func NewHTTPHandler() *HTTPHandler {
 	}
 }
 
-func (h *HTTPHandler) ValidateConfig(config *string) error {
+func (h *HTTPExecutor) ValidateConfig(config *string) error {
 	_, err := parseHTTPConfig(config)
 	return err
 }
 
-func (h *HTTPHandler) Execute(ctx context.Context, task domain.Task) (Result, error) {
+func (h *HTTPExecutor) Execute(ctx context.Context, task domain.Task) (Result, error) {
 	cfg, err := parseHTTPConfig(task.Config)
 	if err != nil {
 		return Result{}, fmt.Errorf("task %d: %w", task.ID, err)

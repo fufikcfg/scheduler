@@ -36,8 +36,8 @@ func (r *TasksRepository) CompleteTask(
 		opCtx,
 		query,
 		taskID,
-		int64(statuses.StatusPending),
-		int64(statuses.StatusDisabled),
+		statuses.StatusPending,
+		statuses.StatusDisabled,
 		int64(lastStatus),
 		now,
 		errMsg,
@@ -70,9 +70,9 @@ func (r *TasksRepository) ReleaseClaimToPending(ctx context.Context, taskID int6
 		opCtx,
 		query,
 		taskID,
-		int64(statuses.StatusPending),
+		statuses.StatusPending,
 		now,
-		int64(statuses.StatusRunning),
+		statuses.StatusRunning,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to release interrupted task: %w", err)

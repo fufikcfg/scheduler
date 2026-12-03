@@ -1,15 +1,14 @@
-package minheap
+package schedule
 
 import (
 	"container/heap"
 	"sync"
-	"time"
 
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
 // taskItems — куча container/heap. Наружу не торчит: Push/Pop в обход
-// TaskHeap ломают мьютекс и инвариант «один id — один слот».
+// TaskQueue ломают мьютекс и инвариант «один id — один слот».
 type taskItems struct {
 	items []*domain.Task
 	index map[int64]int
@@ -47,15 +46,15 @@ func (t *taskItems) Pop() any {
 	return task
 }
 
-type TaskHeap struct {
+type TaskQueue struct {
 	mu       sync.RWMutex
 	items    taskItems
 	inFlight map[int64]int64
 	changed  chan struct{}
 }
 
-func NewTaskHeap() *TaskHeap {
-	h := &TaskHeap{
+func NewTaskQueue() *TaskQueue {
+	h := &TaskQueue{
 		items: taskItems{
 			items: make([]*domain.Task, 0),
 			index: make(map[int64]int),
@@ -67,17 +66,17 @@ func NewTaskHeap() *TaskHeap {
 	return h
 }
 
-func (h *TaskHeap) Changed() <-chan struct{} {
+func (h *TaskQueue) Changed() <-chan struct{} {
 	return h.changed
 }
 
-func (h *TaskHeap) Len() int {
+func (h *TaskQueue) Len() int {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.items.Len()
 }
 
-func (h *TaskHeap) PushTask(task *domain.Task) {
+func (h *TaskQueue) PushTask(task *domain.Task) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.removeLocked(task.ID)
@@ -85,18 +84,7 @@ func (h *TaskHeap) PushTask(task *domain.Task) {
 	h.signalLocked()
 }
 
-func (h *TaskHeap) PopTask() *domain.Task {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	if h.items.Len() == 0 {
-		return nil
-	}
-
-	return heap.Pop(&h.items).(*domain.Task)
-}
-
-func (h *TaskHeap) PopDueAndMarkInFlight(now int64) *domain.Task {
+func (h *TaskQueue) PopDueAndMarkInFlight(now int64) *domain.Task {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -114,7 +102,7 @@ func (h *TaskHeap) PopDueAndMarkInFlight(now int64) *domain.Task {
 	return popped
 }
 
-func (h *TaskHeap) Peek() *domain.Task {
+func (h *TaskQueue) Peek() *domain.Task {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 
@@ -125,11 +113,7 @@ func (h *TaskHeap) Peek() *domain.Task {
 	return cloneTask(h.items.items[0])
 }
 
-func (h *TaskHeap) Contains(taskID int64) bool {
-	return h.Get(taskID) != nil
-}
-
-func (h *TaskHeap) Get(taskID int64) *domain.Task {
+func (h *TaskQueue) Get(taskID int64) *domain.Task {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 
@@ -140,7 +124,7 @@ func (h *TaskHeap) Get(taskID int64) *domain.Task {
 	return cloneTask(h.items.items[i])
 }
 
-func (h *TaskHeap) Upsert(task *domain.Task) {
+func (h *TaskQueue) Upsert(task *domain.Task) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.removeLocked(task.ID)
@@ -148,33 +132,27 @@ func (h *TaskHeap) Upsert(task *domain.Task) {
 	h.signalLocked()
 }
 
-func (h *TaskHeap) Remove(taskID int64) {
+func (h *TaskQueue) Remove(taskID int64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.removeLocked(taskID)
 	h.signalLocked()
 }
 
-func (h *TaskHeap) MarkInFlight(taskID int64) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.inFlight[taskID] = time.Now().Unix()
-}
-
-func (h *TaskHeap) ClearInFlight(taskID int64) {
+func (h *TaskQueue) ClearInFlight(taskID int64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	delete(h.inFlight, taskID)
 }
 
-func (h *TaskHeap) IsInFlight(taskID int64) bool {
+func (h *TaskQueue) IsInFlight(taskID int64) bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	_, ok := h.inFlight[taskID]
 	return ok
 }
 
-func (h *TaskHeap) ExpireInFlight(beforeUnix int64) {
+func (h *TaskQueue) ExpireInFlight(beforeUnix int64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for id, since := range h.inFlight {
@@ -184,14 +162,14 @@ func (h *TaskHeap) ExpireInFlight(beforeUnix int64) {
 	}
 }
 
-func (h *TaskHeap) signalLocked() {
+func (h *TaskQueue) signalLocked() {
 	select {
 	case h.changed <- struct{}{}:
 	default:
 	}
 }
 
-func (h *TaskHeap) removeLocked(taskID int64) {
+func (h *TaskQueue) removeLocked(taskID int64) {
 	i, ok := h.items.index[taskID]
 	if !ok {
 		return

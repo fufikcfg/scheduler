@@ -1,10 +1,12 @@
 package domain
 
+import "github.com/fufikcfg/scheduler/internal/statuses"
+
 type ListFilter struct {
 	Enabled      *bool
 	Type         *string
-	StatusID     *int64
-	LastStatusID *int64
+	StatusID     *statuses.StatusID
+	LastStatusID *statuses.StatusID
 	Limit        int
 	Offset       int
 }
