@@ -56,7 +56,7 @@ func (r *TasksRepository) SetEnabled(ctx context.Context, taskID int64, enabled 
 	query := `
 		UPDATE tasks SET
 		    enabled    = $2,
-		    status_id  = CASE WHEN $2 THEN $3 ELSE $4 END,
+		    status_id  = CASE WHEN $2 THEN $3::integer ELSE $4::integer END,
 		    locked_by  = CASE WHEN $2 THEN locked_by ELSE NULL END,
 		    locked_at  = CASE WHEN $2 THEN locked_at ELSE NULL END,
 		    updated_at = $5
@@ -67,6 +67,8 @@ func (r *TasksRepository) SetEnabled(ctx context.Context, taskID int64, enabled 
 		query,
 		taskID,
 		enabled,
+		// ::integer в ветках CASE: у параметров нет контекста для вывода
+		// типа, без каста CASE сводится к text (см. CompleteTask).
 		statuses.StatusPending,
 		statuses.StatusDisabled,
 		now,
