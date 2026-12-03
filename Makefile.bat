@@ -29,6 +29,7 @@ if exist ".env" (
 if /I "%~1"=="run" goto run
 if /I "%~1"=="migrate" goto migrate
 if /I "%~1"=="seed" goto seed
+if /I "%~1"=="seed-adhoc" goto seed_adhoc
 if /I "%~1"=="test" goto test
 if /I "%~1"=="lint" goto lint
 if /I "%~1"=="build" goto build
@@ -67,6 +68,14 @@ exit /b %ERRORLEVEL%
 
 :seed
 call "%~dp0scripts\win\seed.bat"
+exit /b %ERRORLEVEL%
+
+:seed_adhoc
+if /I "%APP_BIN%"=="service" (
+    go run -tags service "%~dp0cmd\schedulerapp" seed:adhoc %~2
+) else (
+    go run "%~dp0cmd\schedulerapp" seed:adhoc %~2
+)
 exit /b %ERRORLEVEL%
 
 :test
@@ -121,5 +130,5 @@ call "%~dp0bin\scripts\service_stop.bat"
 exit /b %ERRORLEVEL%
 
 :usage
-echo Usage: Makefile.bat ^<xml^|env^|key-generate-xml^|key-generate-env^|migrate^|seed^|test^|lint^|run^|build^|build-dist^|service-install^|service-uninstall^|service-start^|service-stop^>
+echo Usage: Makefile.bat ^<xml^|env^|key-generate-xml^|key-generate-env^|migrate^|seed^|seed-adhoc^|test^|lint^|run^|build^|build-dist^|service-install^|service-uninstall^|service-start^|service-stop^> [name]
 exit /b 1

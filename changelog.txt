@@ -4,6 +4,13 @@ SchedulerApp
 
 
 ----------------------
+0.2.0
+----------------------
+- БД (breaking change): колонка tasks.config переведена с VARCHAR на JSONB (миграция 20261203120000_config_jsonb) с CHECK, что config — JSON-объект или NULL. Перед обновлением применить `scheduler migrate up`; миграция упадёт, если в существующих строках лежит невалидный JSON. API-контракт не меняется: config в ответах уже объект.
+- БД: CHECK-ограничения на tasks (миграция 20261203120100_tasks_checks): interval_sec >= 0; locked_by и locked_at либо оба NULL, либо оба заданы.
+- CLI: новая команда `scheduler seed:adhoc <name>` — разовые отладочные данные из migrations/seed/adhoc/<name>.sql в одной транзакции (make seed-adhoc name=<name>, Windows: Makefile.bat seed-adhoc <name>). Таблица версий не ведётся; идемпотентность — ответственность SQL-файла (ON CONFLICT (name) DO NOTHING).
+
+----------------------
 0.1.0
 ----------------------
 schedulerapp - Первая стабильная версия проекта.

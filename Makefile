@@ -30,6 +30,13 @@ migrate:
 seed:
 	@./scripts/linux/seed.sh
 
+seed-adhoc:
+	@if [ "${APP_BIN:-binary}" = "service" ]; then \
+		go run -tags service ./cmd/schedulerapp seed:adhoc $(name); \
+	else \
+		go run ./cmd/schedulerapp seed:adhoc $(name); \
+	fi
+
 test:
 	go test ./...
 

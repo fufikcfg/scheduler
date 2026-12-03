@@ -5,7 +5,7 @@ import (
 	"os"
 )
 
-// HandleArgs обрабатывает базовые команды приложения (migrate, seed, version).
+// HandleArgs обрабатывает базовые команды приложения (migrate, seed, seed:adhoc, version).
 // Возвращает handled=true, если команда распознана и выполнена.
 func HandleArgs(args []string) (handled bool, err error) {
 	if len(args) == 0 {
@@ -28,6 +28,14 @@ func HandleArgs(args []string) (handled bool, err error) {
 			return true, err
 		}
 		if _, err := fmt.Fprintln(os.Stdout, "seed ok"); err != nil {
+			return true, err
+		}
+		return true, nil
+	case "seed:adhoc":
+		if err := runSeedAdhoc(args[1:]); err != nil {
+			return true, err
+		}
+		if _, err := fmt.Fprintf(os.Stdout, "seed:adhoc %s ok\n", args[1]); err != nil {
 			return true, err
 		}
 		return true, nil
