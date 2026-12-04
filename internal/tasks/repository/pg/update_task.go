@@ -3,46 +3,13 @@ package pg
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/fufikcfg/scheduler/internal/apperr"
+	"github.com/fufikcfg/scheduler/internal/statuses"
+	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
-var allowedUpdateFields = map[string]struct{}{
-	"name":           {},
-	"enabled":        {},
-	"type":           {},
-	"config":         {},
-	"status_id":      {},
-	"last_status_id": {},
-	"interval_sec":   {},
-	"next_run_at":    {},
-	"last_run_at":    {},
-	"last_error":     {},
-	"updated_at":     {},
-	"locked_by":      {},
-	"locked_at":      {},
-}
-
-func (r *TasksRepository) UpdateTask(ctx context.Context, taskID int64, fields map[string]any) error {
-	if len(fields) == 0 {
-		return nil
-	}
-
-	args := make([]any, 0, len(fields)+1)
-	setClauses := make([]string, 0, len(fields))
-
-	for key, value := range fields {
-		if _, ok := allowedUpdateFields[key]; !ok {
-			return fmt.Errorf("%w: unknown field %q", apperr.ErrInvalidArgument, key)
-		}
-		setClauses = append(setClauses, fmt.Sprintf("%s = $%d", key, len(args)+1))
-		args = append(args, value)
-	}
-
-	query := "UPDATE tasks SET " + strings.Join(setClauses, ", ") + fmt.Sprintf(" WHERE id = $%d", len(args)+1)
-	args = append(args, taskID)
-
+func (r *TasksRepository) execUpdate(ctx context.Context, query string, args ...any) error {
 	opCtx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
 	defer cancel()
 
@@ -53,10 +20,96 @@ func (r *TasksRepository) UpdateTask(ctx context.Context, taskID int64, fields m
 		}
 		return err
 	}
-
 	if result.RowsAffected() == 0 {
 		return apperr.ErrNotFound
 	}
-
 	return nil
+}
+
+func (r *TasksRepository) MarkStarted(ctx context.Context, taskID int64, owner string, now int64) error {
+	query := `
+		UPDATE tasks SET
+		    status_id  = $2,
+		    locked_by  = $3,
+		    locked_at  = $4,
+		    updated_at = $4
+		WHERE id = $1
+	`
+	return r.execUpdate(ctx, query, taskID, statuses.StatusRunning, owner, now)
+}
+
+func (r *TasksRepository) MarkUnsupported(ctx context.Context, taskID int64, errMsg string, now int64) error {
+	query := `
+		UPDATE tasks SET
+		    enabled    = FALSE,
+		    status_id  = $2,
+		    last_error = $3,
+		    locked_by  = NULL,
+		    locked_at  = NULL,
+		    updated_at = $4
+		WHERE id = $1
+	`
+	return r.execUpdate(ctx, query, taskID, statuses.StatusDisabled, errMsg, now)
+}
+
+func (r *TasksRepository) SetEnabled(ctx context.Context, taskID int64, enabled bool, now int64) error {
+	query := `
+		UPDATE tasks SET
+		    enabled    = $2,
+		    status_id  = CASE WHEN $2 THEN $3::integer ELSE $4::integer END,
+		    locked_by  = CASE WHEN $2 THEN locked_by ELSE NULL END,
+		    locked_at  = CASE WHEN $2 THEN locked_at ELSE NULL END,
+		    updated_at = $5
+		WHERE id = $1
+	`
+	return r.execUpdate(
+		ctx,
+		query,
+		taskID,
+		enabled,
+		// ::integer в ветках CASE: у параметров нет контекста для вывода
+		// типа, без каста CASE сводится к text (см. CompleteTask).
+		statuses.StatusPending,
+		statuses.StatusDisabled,
+		now,
+	)
+}
+
+func (r *TasksRepository) Reschedule(ctx context.Context, taskID int64, nextRunAt, now int64) error {
+	query := `
+		UPDATE tasks SET
+		    next_run_at = $2,
+		    status_id   = $3,
+		    updated_at  = $4
+		WHERE id = $1
+	`
+	return r.execUpdate(ctx, query, taskID, nextRunAt, statuses.StatusPending, now)
+}
+
+func (r *TasksRepository) UpdateDefinition(ctx context.Context, taskID int64, update domain.TaskUpdate) error {
+	query := `
+		UPDATE tasks SET
+		    name         = $2,
+		    type         = $3,
+		    config       = $4,
+		    interval_sec = $5,
+		    enabled      = $6,
+		    status_id    = $7,
+		    next_run_at  = COALESCE($8, next_run_at),
+		    updated_at   = $9
+		WHERE id = $1
+	`
+	return r.execUpdate(
+		ctx,
+		query,
+		taskID,
+		update.Name,
+		update.Type,
+		update.Config,
+		update.IntervalSec,
+		update.Enabled,
+		update.StatusID,
+		update.NextRunAt,
+		update.UpdatedAt,
+	)
 }

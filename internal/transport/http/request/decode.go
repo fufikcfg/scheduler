@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"reflect"
 	"strings"
@@ -25,8 +26,14 @@ func init() {
 }
 
 func Validate(w http.ResponseWriter, r *http.Request, dest any) error {
+	if err := requireJSONContentType(r); err != nil {
+		return err
+	}
+
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	if err := json.NewDecoder(r.Body).Decode(dest); err != nil {
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(dest); err != nil {
 		return apperr.NewValidationError(apperr.FieldError{
 			Name:    "body",
 			Message: "invalid JSON body: " + err.Error(),
@@ -34,6 +41,20 @@ func Validate(w http.ResponseWriter, r *http.Request, dest any) error {
 	}
 	if err := _validator.Struct(dest); err != nil {
 		return formatValidationError(err)
+	}
+	return nil
+}
+
+// requireJSONContentType требует Content-Type: application/json
+// (с параметрами вида charset тоже подходит).
+func requireJSONContentType(r *http.Request) error {
+	header := strings.TrimSpace(r.Header.Get("Content-Type"))
+	if header == "" {
+		return fmt.Errorf("%w: Content-Type: application/json is required", apperr.ErrUnsupportedMediaType)
+	}
+	mediaType, _, err := mime.ParseMediaType(header)
+	if err != nil || mediaType != "application/json" {
+		return fmt.Errorf("%w: Content-Type must be application/json, got %q", apperr.ErrUnsupportedMediaType, header)
 	}
 	return nil
 }

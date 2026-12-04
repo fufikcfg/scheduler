@@ -109,6 +109,7 @@ func TestLoadProcessEnvBeatsDotEnv(t *testing.T) {
 
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, ".env"), `
+APP_KEY=test-key
 APP_SYNC_LOOP=30s
 APP_WORKER_LIMIT=2
 APP_JOB_BUFFER=2
@@ -145,6 +146,7 @@ func TestLoadXMLZeroDurationBeatsDefault(t *testing.T) {
 
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, ".env"), `
+APP_KEY=test-key
 APP_SYNC_LOOP=30s
 APP_WORKER_LIMIT=2
 APP_JOB_BUFFER=2

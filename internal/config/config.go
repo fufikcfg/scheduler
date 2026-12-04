@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fufikcfg/scheduler/internal/tasks/executor"
 	"github.com/fufikcfg/viperr"
 )
 
@@ -20,17 +21,29 @@ type Config struct {
 }
 
 type AppConfig struct {
-	Key            string        `config:"APP_KEY"`
+	Key            string        `config:"APP_KEY" validate:"required,notblank"`
 	AllowIP        string        `config:"APP_ALLOW_IP"`
 	Name           string        `config:"APP_NAME,default=scheduler" validate:"notblank,dns_rfc1035_label"`
 	SyncLoop       time.Duration `config:"APP_SYNC_LOOP" validate:"required,mindur=1s"`
 	LockTimeout    time.Duration `config:"APP_LOCK_TIMEOUT,default=5m" validate:"nonneg"`
 	WorkerLimit    int           `config:"APP_WORKER_LIMIT" validate:"positive"`
 	JobBuffer      int           `config:"APP_JOB_BUFFER" validate:"positive"`
-	Timezone       string        `config:"APP_TIMEZONE,default=Europe/Moscow"`
 	APIMaxLimitRaw string        `config:"APP_API_MAX_LIMIT"`
 	APIMaxLimit    int           `validate:"nonneg"`
 	ShutdownGrace  time.Duration `config:"APP_SHUTDOWN_GRACE,default=30s" validate:"nonneg"`
+	// AllowShellTasks включает исполнитель shell (удалённый запуск команд).
+	// По умолчанию выключен: задачи с type=shell не создаются и не исполняются.
+	//
+	// Deprecated: действует, только пока не задан APP_EXECUTORS_ALLOWED.
+	AllowShellTasks bool `config:"APP_ALLOW_SHELL_TASKS"`
+	// ExecutorsAllowedRaw — JSON-строка APP_EXECUTORS_ALLOWED: мапа
+	// разрешённых типов исполнителей и их ограничений (см. docs/CONFIGURATION.md).
+	ExecutorsAllowedRaw string `config:"APP_EXECUTORS_ALLOWED"`
+	// ExecutorsAllowed — разобранная политика; имеет смысл, когда
+	// ExecutorsAllowedSet=true. Пустая строка в источнике = "не задано"
+	// (fallback на AllowShellTasks); "{}" = задано и разрешено всё.
+	ExecutorsAllowed    executor.ExecutorsPolicy
+	ExecutorsAllowedSet bool
 }
 
 type DBConfig struct {
@@ -41,6 +54,7 @@ type DBConfig struct {
 	Database string        `config:"DB_NAME" validate:"required,notblank,pg_ident"`
 	SSLMode  string        `config:"DB_SSLMODE,default=disable" validate:"pg_sslmode"`
 	Timeout  time.Duration `config:"DB_TIMEOUT" validate:"required,mindur=1s"`
+	MaxConns int32         `config:"DB_MAX_CONNS" validate:"nonneg"`
 }
 
 type ServerConfig struct {
@@ -50,12 +64,14 @@ type ServerConfig struct {
 }
 
 type LoggerConfig struct {
-	Level    string `config:"LOGGER_LEVEL" validate:"required,log_level"`
-	Path     string `config:"LOGGER_PATH,path,default=logs" validate:"dirpath"`
-	MaxSize  string `config:"LOGGER_MAX_SIZE_MB,default=10"`
-	Format   string `config:"LOGGER_FORMAT,default=inline" validate:"oneof_ci=inline console"`
-	AppName  string
-	MaxBytes int64
+	Level      string `config:"LOGGER_LEVEL" validate:"required,log_level"`
+	Path       string `config:"LOGGER_PATH,path,default=logs" validate:"dirpath"`
+	MaxSize    string `config:"LOGGER_MAX_SIZE_MB,default=10"`
+	Format     string `config:"LOGGER_FORMAT,default=inline" validate:"oneof_ci=inline console"`
+	MaxFiles   int    `config:"LOGGER_MAX_FILES" validate:"nonneg"`
+	MaxAgeDays int    `config:"LOGGER_MAX_AGE_DAYS" validate:"nonneg"`
+	AppName    string
+	MaxBytes   int64
 }
 
 func Load() (Config, error) {
@@ -74,6 +90,13 @@ func Load() (Config, error) {
 }
 
 func (c *AppConfig) Normalize() error {
+	if err := c.normalizeAPIMaxLimit(); err != nil {
+		return err
+	}
+	return c.normalizeExecutorsAllowed()
+}
+
+func (c *AppConfig) normalizeAPIMaxLimit() error {
 	raw := strings.TrimSpace(c.APIMaxLimitRaw)
 	if raw == "" {
 		c.APIMaxLimit = 0
@@ -87,6 +110,16 @@ func (c *AppConfig) Normalize() error {
 	return nil
 }
 
+func (c *AppConfig) normalizeExecutorsAllowed() error {
+	policy, set, err := executor.ParseExecutorsPolicy(c.ExecutorsAllowedRaw)
+	if err != nil {
+		return fmt.Errorf("APP_EXECUTORS_ALLOWED: %w", err)
+	}
+	c.ExecutorsAllowed = policy
+	c.ExecutorsAllowedSet = set
+	return nil
+}
+
 func (c *LoggerConfig) Normalize() error {
 	c.Level = strings.ToLower(strings.TrimSpace(c.Level))
 	c.Format = strings.ToLower(strings.TrimSpace(c.Format))
@@ -97,6 +130,13 @@ func (c *LoggerConfig) Normalize() error {
 	}
 	c.MaxBytes = maxBytes
 	return nil
+}
+
+func (c LoggerConfig) MaxAge() time.Duration {
+	if c.MaxAgeDays <= 0 {
+		return 0
+	}
+	return time.Duration(c.MaxAgeDays) * 24 * time.Hour
 }
 
 func (c ServerConfig) ListenAddr() string {

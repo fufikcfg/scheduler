@@ -12,7 +12,6 @@ if [ -f "$PROJECT_ROOT/.env" ]; then
 fi
 
 cd "$PROJECT_ROOT"
-go mod tidy
 
 if [ "${APP_BIN:-binary}" = "service" ]; then
     echo "Running cmd/schedulerapp (mode: service)"

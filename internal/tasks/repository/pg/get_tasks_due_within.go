@@ -5,13 +5,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/statuses"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
-func (r *TasksRepository) GetTasksDueWithin(ctx context.Context, seconds int) ([]domain.Task, error) {
-	deadline := time.Now().Unix() + int64(seconds)
+func (r *TasksRepository) GetTasksDueWithin(ctx context.Context, within time.Duration) ([]domain.Task, error) {
+	deadline := time.Now().Add(within).Unix()
 	query := `
 		SELECT` + taskColumns + `
 		FROM tasks
@@ -30,7 +29,7 @@ func (r *TasksRepository) GetTasksDueWithin(ctx context.Context, seconds int) ([
 	rows, err := r.pool.Query(
 		opCtx,
 		query,
-		int64(statuses.StatusPending),
+		statuses.StatusPending,
 		deadline,
 	)
 	if err != nil {
@@ -48,7 +47,6 @@ func (r *TasksRepository) GetTasksDueWithin(ctx context.Context, seconds int) ([
 	}
 
 	if err := rows.Err(); err != nil {
-		logger.FromContext(ctx).Warn("failed to iterate pg rows")
 		return nil, fmt.Errorf("failed to iterate due tasks: %w", err)
 	}
 

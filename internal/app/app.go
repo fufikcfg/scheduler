@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/loops"
 	"github.com/fufikcfg/scheduler/internal/repository/pg/pool"
@@ -21,15 +22,19 @@ type App struct {
 	worker       *workers.Worker
 	syncLoop     *loops.SyncLoop
 	scheduler    *loops.SchedulerLoop
-	observer     *loops.Observer
+	bus          *events.Bus
 	pool         pool.Pool
 	closeTimeout time.Duration
 	started      atomic.Bool
 }
 
 func (a *App) Run(ctx context.Context) error {
+	if err := a.server.Listen(); err != nil {
+		return err
+	}
+
 	a.started.Store(true)
-	go a.observer.Listen()
+	go a.bus.Listen()
 	go a.syncLoop.Start(ctx)
 	go a.scheduler.Start(ctx)
 	a.worker.Start(ctx)
@@ -54,8 +59,8 @@ func (a *App) Close() {
 			if a.worker != nil {
 				a.worker.Stop()
 			}
-			if a.observer != nil {
-				a.observer.Stop()
+			if a.bus != nil {
+				a.bus.Stop()
 			}
 		}
 		if a.pool != nil {

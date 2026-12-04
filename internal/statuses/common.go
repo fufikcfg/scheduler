@@ -41,8 +41,3 @@ func ParseStatus(name string) (StatusID, error) {
 	}
 	return 0, fmt.Errorf("unknown status: %s", name)
 }
-
-func IsValidStatus(id StatusID) bool {
-	_, ok := statusNames[id]
-	return ok
-}

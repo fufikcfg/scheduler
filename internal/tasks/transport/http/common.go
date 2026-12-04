@@ -1,18 +1,22 @@
-package http
+package taskshttp
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/fufikcfg/scheduler/internal/apperr"
-	"github.com/fufikcfg/scheduler/internal/statuses"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
+	"github.com/fufikcfg/scheduler/internal/tasks/transport"
 	"github.com/go-chi/chi/v5"
 )
 
+// TaskDTOResponse — задача в ответах API. Числовые поля — числа, без
+// строкового id: асимметрии «id строкой, остальное числами» больше нет.
 type TaskDTOResponse struct {
-	ID          string          `json:"id"`
+	ID          int64           `json:"id"`
 	Name        string          `json:"name"`
 	Enabled     bool            `json:"enabled"`
 	Type        string          `json:"type"`
@@ -37,17 +41,17 @@ func TaskDTOFromDomain(task domain.Task) TaskDTOResponse {
 
 	var lastStatus *string
 	if task.LastStatusID != nil {
-		name := statuses.StatusID(*task.LastStatusID).String()
+		name := task.LastStatusID.String()
 		lastStatus = &name
 	}
 
 	return TaskDTOResponse{
-		ID:          strconv.FormatInt(task.ID, 10),
+		ID:          task.ID,
 		Name:        task.Name,
 		Enabled:     task.Enabled,
 		Type:        task.Type,
 		Config:      config,
-		Status:      statuses.StatusID(task.StatusID).String(),
+		Status:      task.StatusID.String(),
 		LastStatus:  lastStatus,
 		IntervalSec: task.IntervalSec,
 		NextRunAt:   task.NextRunAt,
@@ -68,12 +72,26 @@ func configFromRaw(raw json.RawMessage) *string {
 }
 
 func parseTaskID(r *http.Request) (int64, error) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil || id <= 0 {
-		return 0, apperr.NewValidationError(apperr.FieldError{
-			Name:    "id",
-			Message: "invalid task id",
-		})
+	return transport.ParseTaskID(chi.URLParam(r, "id"))
+}
+
+// tasksBasePath повторяет префикс роутера ("api") и версию ("v1"),
+// см. server.Router.registerSingle; нужен для заголовка Location.
+const tasksBasePath = "/api/v1/tasks"
+
+func taskLocation(taskID int64) string {
+	return tasksBasePath + "/" + strconv.FormatInt(taskID, 10)
+}
+
+// validateTaskType — проверка type на уровне запроса: ошибка уходит в fields
+// ответа 400 до похода в service. Бизнес-валидацию config под конкретный тип
+// это не заменяет — она остаётся в service через реестр исполнителей.
+func (h *TasksHandler) validateTaskType(taskType string) error {
+	if slices.Contains(h.allowedTypes, taskType) {
+		return nil
 	}
-	return id, nil
+	return apperr.NewValidationError(apperr.FieldError{
+		Name:    "type",
+		Message: fmt.Sprintf("unknown task type %q", taskType),
+	})
 }

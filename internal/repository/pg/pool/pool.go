@@ -32,6 +32,9 @@ func NewConnectionPool(
 	if err != nil {
 		return nil, fmt.Errorf("parse pgxconfig: %w", err)
 	}
+	if cfg.MaxConns > 0 {
+		pgxconfig.MaxConns = cfg.MaxConns
+	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, pgxconfig)
 	if err != nil {

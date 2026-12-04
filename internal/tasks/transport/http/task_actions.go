@@ -1,8 +1,7 @@
-package http
+package taskshttp
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/transport/http/response"
@@ -48,9 +47,7 @@ func (h *TasksHandler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	responseHandler.Success(http.StatusOK, map[string]string{
-		"id": strconv.FormatInt(taskID, 10),
-	})
+	responseHandler.NoContent()
 }
 
 func (h *TasksHandler) EnableTask(w http.ResponseWriter, r *http.Request) {
@@ -72,9 +69,9 @@ func (h *TasksHandler) setEnabled(w http.ResponseWriter, r *http.Request, enable
 	}
 
 	if enabled {
-		err = h.taskService.MarkAsEnabled(ctx, taskID)
+		err = h.taskService.MarkEnabled(ctx, taskID)
 	} else {
-		err = h.taskService.MarkAsDisabled(ctx, taskID)
+		err = h.taskService.MarkDisabled(ctx, taskID)
 	}
 	if err != nil {
 		msg := "failed disable task"
@@ -110,5 +107,6 @@ func (h *TasksHandler) RunTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	w.Header().Set("Location", taskLocation(task.ID))
 	responseHandler.Success(http.StatusAccepted, TaskDTOFromDomain(task))
 }

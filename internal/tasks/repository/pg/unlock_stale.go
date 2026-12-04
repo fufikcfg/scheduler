@@ -27,10 +27,10 @@ func (r *TasksRepository) UnlockStaleTasks(ctx context.Context, olderThanUnix in
 	result, err := r.pool.Exec(
 		opCtx,
 		query,
-		int64(statuses.StatusPending),
+		statuses.StatusPending,
 		now,
 		olderThanUnix,
-		int64(statuses.StatusRunning),
+		statuses.StatusRunning,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("failed to unlock stale tasks: %w", err)

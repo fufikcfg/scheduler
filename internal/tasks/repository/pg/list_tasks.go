@@ -5,71 +5,51 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
-type ListFilter struct {
-	Enabled      *bool
-	Type         *string
-	StatusID     *int64
-	LastStatusID *int64
-	Limit        int
-	Offset       int
-}
-
-type ListResult struct {
-	Items []domain.Task
-	Total int64
-}
-
-func (r *TasksRepository) ListTasks(ctx context.Context, filter ListFilter) (ListResult, error) {
+func (r *TasksRepository) ListTasks(ctx context.Context, filter domain.ListFilter) (domain.ListResult, error) {
 	where, args := buildListWhere(filter)
 
-	countQuery := `SELECT COUNT(*) FROM tasks` + where
+	// COUNT(*) OVER () возвращает total по всей выборке в каждой строке —
+	// один запрос вместо пары COUNT + SELECT без транзакции.
+	query := `SELECT` + taskColumns + `, COUNT(*) OVER () AS total FROM tasks` + where +
+		` ORDER BY next_run_at ASC, id ASC`
+	if filter.Limit > 0 {
+		query += fmt.Sprintf(" LIMIT $%d", len(args)+1)
+		args = append(args, filter.Limit)
+	}
+	if filter.Offset > 0 {
+		query += fmt.Sprintf(" OFFSET $%d", len(args)+1)
+		args = append(args, filter.Offset)
+	}
+
 	opCtx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
 	defer cancel()
 
-	var total int64
-	if err := r.pool.QueryRow(opCtx, countQuery, args...).Scan(&total); err != nil {
-		return ListResult{}, fmt.Errorf("failed to count tasks: %w", err)
-	}
-
-	query := `SELECT` + taskColumns + ` FROM tasks` + where +
-		` ORDER BY next_run_at ASC, id ASC`
-	listArgs := append([]any{}, args...)
-	if filter.Limit > 0 {
-		query += fmt.Sprintf(" LIMIT $%d", len(listArgs)+1)
-		listArgs = append(listArgs, filter.Limit)
-	}
-	if filter.Offset > 0 {
-		query += fmt.Sprintf(" OFFSET $%d", len(listArgs)+1)
-		listArgs = append(listArgs, filter.Offset)
-	}
-
-	rows, err := r.pool.Query(opCtx, query, listArgs...)
+	rows, err := r.pool.Query(opCtx, query, args...)
 	if err != nil {
-		return ListResult{}, fmt.Errorf("failed to list tasks: %w", err)
+		return domain.ListResult{}, fmt.Errorf("failed to list tasks: %w", err)
 	}
 	defer rows.Close()
 
-	tasks := make([]domain.Task, 0)
+	result := domain.ListResult{Items: make([]domain.Task, 0)}
 	for rows.Next() {
-		task, err := scanTask(rows)
+		task, total, err := scanTaskWithTotal(rows)
 		if err != nil {
-			return ListResult{}, err
+			return domain.ListResult{}, err
 		}
-		tasks = append(tasks, task)
+		result.Items = append(result.Items, task)
+		result.Total = total
 	}
 	if err := rows.Err(); err != nil {
-		logger.FromContext(ctx).Warn("failed to iterate pg rows")
-		return ListResult{}, fmt.Errorf("failed to iterate tasks: %w", err)
+		return domain.ListResult{}, fmt.Errorf("failed to iterate tasks: %w", err)
 	}
 
-	return ListResult{Items: tasks, Total: total}, nil
+	return result, nil
 }
 
-func buildListWhere(filter ListFilter) (string, []any) {
+func buildListWhere(filter domain.ListFilter) (string, []any) {
 	clauses := make([]string, 0, 3)
 	args := make([]any, 0, 3)
 

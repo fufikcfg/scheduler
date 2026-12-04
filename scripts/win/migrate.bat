@@ -12,9 +12,15 @@ if exist "%PROJECT_ROOT%\.env" (
 
 cd /d "%PROJECT_ROOT%"
 
-if /I "!APP_BIN!"=="service" (
-    go run -tags service "%PROJECT_ROOT%\cmd\schedulerapp" migrate up
+if "%~1"=="" (
+    set "MIGRATE_ARGS=up"
 ) else (
-    go run "%PROJECT_ROOT%\cmd\schedulerapp" migrate up
+    set "MIGRATE_ARGS=%*"
+)
+
+if /I "!APP_BIN!"=="service" (
+    go run -tags service "%PROJECT_ROOT%\cmd\schedulerapp" migrate %MIGRATE_ARGS%
+) else (
+    go run "%PROJECT_ROOT%\cmd\schedulerapp" migrate %MIGRATE_ARGS%
 )
 exit /b %ERRORLEVEL%

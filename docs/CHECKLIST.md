@@ -16,7 +16,7 @@
 | 5 | REST API | Envelope `status`/`data`, camelCase, пагинация `limit`/`offset`/`meta`, `fields=`. |
 | 6 | Auth API | `X-PRIVATE-TOKEN` + `APP_ALLOW_IP` (пустые → 401 / deny-all 403). |
 | 7 | Хранение логов | api/runtime файлы, ротация по дню и `LOGGER_MAX_SIZE_MB`, формат `[date][Level]: message = … \| key = val`. Имя файла: `YYYY-MM-DD_HH-MM-SS_<app>_<pid>_api\|runtime.log`. |
-| 12 | Миграции / create-db | `scheduler migrate up` / `seed` (embed + goose library); seed в `migrations/seed/`. |
+| 12 | Миграции / create-db | `scheduler migrate up` / `seed` (embed + goose library); seed в `internal/migrations/seed/`. |
 | 15 | Идемпотентный create | Уникальный `name` (+ `UNIQUE INDEX idx_tasks_name`). Повторный `POST /tasks` возвращает существующую задачу. |
 
 ---

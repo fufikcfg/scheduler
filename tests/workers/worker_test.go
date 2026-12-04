@@ -11,7 +11,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/events"
 	"github.com/fufikcfg/scheduler/internal/logger"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
-	"github.com/fufikcfg/scheduler/internal/tasks/handler"
+	"github.com/fufikcfg/scheduler/internal/tasks/executor"
 	"github.com/fufikcfg/scheduler/internal/workers"
 )
 
@@ -37,22 +37,22 @@ func (s *fakeSink) types() []events.EventType {
 }
 
 type fakeExecutor struct {
-	result handler.Result
+	result executor.Result
 	err    error
 	block  bool
 }
 
 func (e *fakeExecutor) ValidateConfig(config *string) error { return nil }
 
-func (e *fakeExecutor) Execute(ctx context.Context, task domain.Task) (handler.Result, error) {
+func (e *fakeExecutor) Execute(ctx context.Context, task domain.Task) (executor.Result, error) {
 	if e.block {
 		<-ctx.Done()
-		return handler.Result{}, ctx.Err()
+		return executor.Result{}, ctx.Err()
 	}
 	return e.result, e.err
 }
 
-func newWorker(t *testing.T, sink events.Sink, registry *handler.Registry, grace time.Duration) (*workers.Worker, chan *domain.Task) {
+func newWorker(t *testing.T, sink events.Sink, registry *executor.Registry, grace time.Duration) (*workers.Worker, chan *domain.Task) {
 	t.Helper()
 	bundle, err := logger.NewBundle(config.LoggerConfig{
 		Level:    "error",
@@ -82,8 +82,8 @@ func taskOf(id int64, taskType string) *domain.Task {
 }
 
 func TestWorkerSendsStartedAndFinished(t *testing.T) {
-	registry := handler.NewHandlerRegistry()
-	registry.Register("fake", &fakeExecutor{result: handler.Result{Output: "ok"}})
+	registry := executor.NewRegistry()
+	registry.Register("fake", &fakeExecutor{result: executor.Result{Output: "ok"}})
 	sink := &fakeSink{}
 
 	w, jobs := newWorker(t, sink, registry, time.Second)
@@ -94,7 +94,7 @@ func TestWorkerSendsStartedAndFinished(t *testing.T) {
 }
 
 func TestWorkerSendsStartedAndFailed(t *testing.T) {
-	registry := handler.NewHandlerRegistry()
+	registry := executor.NewRegistry()
 	registry.Register("fake", &fakeExecutor{err: errors.New("boom")})
 	sink := &fakeSink{}
 
@@ -106,7 +106,7 @@ func TestWorkerSendsStartedAndFailed(t *testing.T) {
 }
 
 func TestWorkerDisablesTaskWithUnknownType(t *testing.T) {
-	registry := handler.NewHandlerRegistry()
+	registry := executor.NewRegistry()
 	sink := &fakeSink{}
 
 	w, jobs := newWorker(t, sink, registry, time.Second)
@@ -117,7 +117,7 @@ func TestWorkerDisablesTaskWithUnknownType(t *testing.T) {
 }
 
 func TestWorkerInterruptedOnShutdownAfterGrace(t *testing.T) {
-	registry := handler.NewHandlerRegistry()
+	registry := executor.NewRegistry()
 	registry.Register("fake", &fakeExecutor{block: true})
 	sink := &fakeSink{}
 
@@ -136,7 +136,7 @@ func TestWorkerInterruptedOnShutdownAfterGrace(t *testing.T) {
 }
 
 func TestWorkerNoInterruptBeforeGraceExpires(t *testing.T) {
-	registry := handler.NewHandlerRegistry()
+	registry := executor.NewRegistry()
 	registry.Register("fake", &fakeExecutor{err: errors.New("real failure")})
 	sink := &fakeSink{}
 

@@ -3,6 +3,7 @@ package logger
 import (
 	"fmt"
 	"math"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -69,9 +70,20 @@ func formatEntry(ent zapcore.Entry, fields []zapcore.Field) string {
 		b.WriteString(sanitize(ent.Stack))
 	}
 
-	// CRLF: в Windows-консоли один LF сдвигает курсор вниз без возврата в колонку 0.
-	b.WriteString("\r\n")
+	// Перевод строки зависит от ОС: CRLF нужен только Windows-консоли
+	// (там один LF сдвигает курсор вниз без возврата в колонку 0),
+	// на Unix CR в файле мешает grep/tail.
+	b.WriteString(lineEnding)
 	return b.String()
+}
+
+// lineEnding — CRLF на Windows, LF на остальных ОС.
+var lineEnding = "\n"
+
+func init() {
+	if runtime.GOOS == "windows" {
+		lineEnding = "\r\n"
+	}
 }
 
 const CriticalLevel = zapcore.Level(6)

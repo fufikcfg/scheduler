@@ -28,10 +28,10 @@ func (r *TasksRepository) ClaimTask(ctx context.Context, taskID int64, lockedBy 
 		query,
 		lockedBy,
 		now,
-		int64(statuses.StatusRunning),
+		statuses.StatusRunning,
 		now,
 		taskID,
-		int64(statuses.StatusPending),
+		statuses.StatusPending,
 	)
 	if err != nil {
 		return false, fmt.Errorf("failed to claim task: %w", err)
@@ -58,11 +58,11 @@ func (r *TasksRepository) ReleaseClaim(ctx context.Context, taskID int64, locked
 	_, err := r.pool.Exec(
 		opCtx,
 		query,
-		int64(statuses.StatusPending),
+		statuses.StatusPending,
 		now,
 		taskID,
 		lockedBy,
-		int64(statuses.StatusRunning),
+		statuses.StatusRunning,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to release task claim: %w", err)

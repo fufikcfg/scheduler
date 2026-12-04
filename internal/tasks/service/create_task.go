@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,7 +12,7 @@ import (
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
-func (s *TasksService) CreateTask(task domain.Task) (domain.Task, bool, error) {
+func (s *TasksService) CreateTask(ctx context.Context, task domain.Task) (domain.Task, bool, error) {
 	if err := s.validateTask(task); err != nil {
 		return domain.Task{}, false, err
 	}
@@ -21,20 +22,33 @@ func (s *TasksService) CreateTask(task domain.Task) (domain.Task, bool, error) {
 	task.UpdatedAt = now
 	task.NextRunAt = now + task.IntervalSec
 	if task.Enabled {
-		task.StatusID = int64(statuses.StatusPending)
+		task.StatusID = statuses.StatusPending
 	} else {
-		task.StatusID = int64(statuses.StatusDisabled)
+		task.StatusID = statuses.StatusDisabled
 	}
 
-	created, inserted, err := s.tasksRepository.CreateTask(task)
+	created, inserted, err := s.tasksRepository.CreateTask(ctx, task)
 	if err != nil {
 		return domain.Task{}, false, fmt.Errorf("failed create task: %w", err)
 	}
 
-	if inserted && created.Enabled {
+	if !inserted {
+		// Задача с таким name уже есть: идентичное определение — вернуть
+		// существующую (идемпотентность), отличающееся — конфликт, иначе
+		// клиент считает, что создал новую задачу, а получил чужую.
+		if !SameDefinition(created, task) {
+			return domain.Task{}, false, fmt.Errorf(
+				"%w: task with name %q already exists with a different definition",
+				apperr.ErrConflict, task.Name,
+			)
+		}
+		return created, false, nil
+	}
+
+	if created.Enabled {
 		s.heap.Upsert(&created)
 	}
-	return created, inserted, nil
+	return created, true, nil
 }
 
 func (s *TasksService) validateTask(task domain.Task) error {

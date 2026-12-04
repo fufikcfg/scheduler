@@ -7,7 +7,6 @@
 | [DEPLOYMENT.md](DEPLOYMENT.md) | DevOps / эксплуатация | требования, быстрый старт, сборка, systemd, Windows-служба, Docker, миграции, обновление, диагностика |
 | [API.md](API.md) | интеграторы | аутентификация, формат ответов, все ручки с примерами `curl` и ответов, коды ошибок |
 | [TASK_TYPES.md](TASK_TYPES.md) | авторы задач | формат `config` для `shell` и `http`, примеры, ошибки валидации, как добавить тип |
-| [REFACTORING.md](REFACTORING.md) | разработчики | что закрыто после ревью и какой долг ещё открыт, план работ по этапам |
 | [CHECKLIST.md](CHECKLIST.md) | команда | что сделано и что планируется |
 | [IDEAS.md](IDEAS.md) | когда нет сил на большой заход | учебный маршрут короткими сессиями: метрики, Terraform, Kafka |
 
@@ -17,4 +16,4 @@
 - Почему API отвечает 401/403 → [DEPLOYMENT.md §10](DEPLOYMENT.md#10-диагностика), [CONFIGURATION.md §1](CONFIGURATION.md#1-откуда-берутся-настройки-и-в-каком-порядке)
 - Создать задачу → [API.md §4.1](API.md#41-post-tasks--создать), формат `config` → [TASK_TYPES.md](TASK_TYPES.md)
 - Как задача попадает на выполнение → [ARCHITECTURE.md §5](ARCHITECTURE.md#5-жизненный-цикл-задачи)
-- Что ещё не сделано в коде → [REFACTORING.md §2](REFACTORING.md#2-поведенческие-проблемы-p1); P0 из ревью закрыты ([§1](REFACTORING.md#1-критические-дефекты-p0-закрыты))
+- Что ещё не сделано в коде → [CHECKLIST.md](CHECKLIST.md)

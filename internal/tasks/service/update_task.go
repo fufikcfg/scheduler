@@ -45,28 +45,30 @@ func (s *TasksService) UpdateTaskFields(ctx context.Context, taskID int64, updat
 	}
 
 	now := time.Now().Unix()
-	fields := map[string]any{
-		"name":         task.Name,
-		"type":         task.Type,
-		"config":       task.Config,
-		"interval_sec": task.IntervalSec,
-		"enabled":      task.Enabled,
-		"updated_at":   now,
+	def := domain.TaskUpdate{
+		Name:        task.Name,
+		Type:        task.Type,
+		Config:      task.Config,
+		IntervalSec: task.IntervalSec,
+		Enabled:     task.Enabled,
+		StatusID:    task.StatusID,
+		UpdatedAt:   now,
 	}
 	if update.IntervalSec != nil {
-		fields["next_run_at"] = now + task.IntervalSec
+		next := now + task.IntervalSec
+		def.NextRunAt = &next
 	}
 	if update.Enabled != nil {
 		if *update.Enabled {
-			fields["status_id"] = int64(statuses.StatusPending)
+			def.StatusID = statuses.StatusPending
 		} else {
-			fields["status_id"] = int64(statuses.StatusDisabled)
+			def.StatusID = statuses.StatusDisabled
 			s.heap.Remove(taskID)
 			s.heap.ClearInFlight(taskID)
 		}
 	}
 
-	if err := s.tasksRepository.UpdateTask(ctx, taskID, fields); err != nil {
+	if err := s.tasksRepository.UpdateDefinition(ctx, taskID, def); err != nil {
 		return domain.Task{}, fmt.Errorf("failed to update task: %w", err)
 	}
 
@@ -80,13 +82,6 @@ func (s *TasksService) UpdateTaskFields(ctx context.Context, taskID int64, updat
 	}
 
 	return updated, nil
-}
-
-func (s *TasksService) UpdateTask(ctx context.Context, taskID int64, fields map[string]any) error {
-	if err := s.tasksRepository.UpdateTask(ctx, taskID, fields); err != nil {
-		return err
-	}
-	return nil
 }
 
 func (s *TasksService) GetTask(ctx context.Context, taskID int64) (domain.Task, error) {

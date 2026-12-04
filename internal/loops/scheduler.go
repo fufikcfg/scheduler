@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/logger"
-	"github.com/fufikcfg/scheduler/internal/minheap"
+	"github.com/fufikcfg/scheduler/internal/schedule"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 	"go.uber.org/zap"
 )
@@ -26,15 +26,16 @@ type TaskClaimer interface {
 // Иначе SyncLoop читает старый next_run_at и ставит тот же запуск ещё раз.
 // На время выполнения задача залочена в БД и помечена in-flight.
 type SchedulerLoop struct {
-	heap    *minheap.TaskHeap
-	logger  *logger.Logger
-	jobs    chan *domain.Task
-	claimer TaskClaimer
-	done    chan struct{}
+	heap       *schedule.TaskQueue
+	logger     *logger.Logger
+	jobs       chan *domain.Task
+	claimer    TaskClaimer
+	done       chan struct{}
+	claimFails int
 }
 
 func NewSchedulerLoop(
-	heap *minheap.TaskHeap,
+	heap *schedule.TaskQueue,
 	logger *logger.Logger,
 	jobs chan *domain.Task,
 	claimer TaskClaimer,
@@ -75,13 +76,12 @@ func (sl *SchedulerLoop) processNextTask(ctx context.Context) {
 
 		nextTask := sl.heap.Peek()
 		if nextTask == nil {
+			// Куча пуста: таймер не нужен, новая задача сама придёт по Changed().
 			select {
 			case <-ctx.Done():
 				return
 			case <-sl.heap.Changed():
 				continue
-			case <-time.After(time.Second):
-				return
 			}
 		}
 
@@ -117,12 +117,16 @@ func (sl *SchedulerLoop) dispatch(ctx context.Context, task *domain.Task) {
 		)
 		sl.heap.ClearInFlight(task.ID)
 		sl.heap.PushTask(task)
+		sl.claimFails++
+		// Экспоненциальный backoff при недоступной БД: фиксированная секунда
+		// при длительном сбое превращалась в бессмысленный шумный цикл.
 		select {
 		case <-ctx.Done():
-		case <-time.After(time.Second):
+		case <-time.After(sl.claimBackoff()):
 		}
 		return
 	}
+	sl.claimFails = 0
 	if !ok {
 		sl.heap.ClearInFlight(task.ID)
 		sl.logger.Debug("task was not claimed",
@@ -157,4 +161,19 @@ func stopTimer(timer *time.Timer) {
 		default:
 		}
 	}
+}
+
+const (
+	claimBackoffBase = time.Second
+	claimBackoffMax  = 30 * time.Second
+)
+
+// claimBackoff растёт с числом подряд идущих ошибок claim и сбрасывается
+// после первого успешного обращения к БД.
+func (sl *SchedulerLoop) claimBackoff() time.Duration {
+	wait := claimBackoffBase << (sl.claimFails - 1)
+	if wait > claimBackoffMax {
+		wait = claimBackoffMax
+	}
+	return wait
 }

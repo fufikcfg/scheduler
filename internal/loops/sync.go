@@ -5,17 +5,22 @@ import (
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/logger"
-	"github.com/fufikcfg/scheduler/internal/minheap"
+	"github.com/fufikcfg/scheduler/internal/schedule"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
-	"github.com/fufikcfg/scheduler/internal/tasks/service"
 	"go.uber.org/zap"
 )
+
+// DueTaskSource — чтение хранилища для SyncLoop. Конкретный сервис его удовлетворяет.
+type DueTaskSource interface {
+	UnlockStale(ctx context.Context, olderThanUnix int64) (int64, error)
+	GetTasksDueWithin(ctx context.Context, within time.Duration) ([]domain.Task, error)
+}
 
 type SyncLoop struct {
 	loop        time.Duration
 	lockTimeout time.Duration
-	tasks       *service.TasksService
-	heap        *minheap.TaskHeap
+	tasks       DueTaskSource
+	heap        *schedule.TaskQueue
 	logger      *logger.Logger
 	done        chan struct{}
 }
@@ -23,8 +28,8 @@ type SyncLoop struct {
 func NewSyncLoop(
 	loop time.Duration,
 	lockTimeout time.Duration,
-	tasks *service.TasksService,
-	heap *minheap.TaskHeap,
+	tasks DueTaskSource,
+	heap *schedule.TaskQueue,
 	logger *logger.Logger,
 ) *SyncLoop {
 	return &SyncLoop{
@@ -63,7 +68,7 @@ func (sl *SyncLoop) CheckoutStorage(ctx context.Context) {
 		return
 	}
 
-	tasks, err := sl.tasks.GetTasksDueWithin(ctx, int(sl.loop.Seconds()))
+	tasks, err := sl.tasks.GetTasksDueWithin(ctx, sl.loop)
 	if err != nil {
 		if ctx.Err() != nil {
 			return

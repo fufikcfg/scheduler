@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/apperr"
-	"github.com/fufikcfg/scheduler/internal/statuses"
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
@@ -24,11 +23,7 @@ func (s *TasksService) RunTaskNow(ctx context.Context, taskID int64) (domain.Tas
 	}
 
 	now := time.Now().Unix()
-	if err := s.tasksRepository.UpdateTask(ctx, taskID, map[string]any{
-		"next_run_at": now,
-		"status_id":   statuses.StatusPending,
-		"updated_at":  now,
-	}); err != nil {
+	if err := s.tasksRepository.Reschedule(ctx, taskID, now, now); err != nil {
 		return domain.Task{}, fmt.Errorf("failed to schedule task: %w", err)
 	}
 

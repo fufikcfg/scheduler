@@ -1,25 +1,29 @@
 version: "2"
 
 run:
-  timeout: 5m
+  # Двухрежимная сборка: обычная и -tags service (Windows service).
+  # Линтуем код за обоими тегами, включая launcher/service.
+  build-tags:
+    - service
 
 linters:
-  default: none
+  # errcheck, govet, staticcheck входят в дефолтный набор v2
+  # (вместе с ineffassign и unused) — явно не перечисляем.
   enable:
-    - errcheck
-    - govet
     - gocritic
     - revive
-    - staticcheck
-    - unused
   settings:
     revive:
       rules:
+        # Экспортируемые символы без doc-комментариев — осознанный стиль
+        # внутренних пакетов проекта; остальные правила revive по умолчанию.
         - name: exported
           disabled: true
         - name: package-comments
           disabled: true
 
 issues:
+  # Уникальные сообщения без дублей от нескольких линтеров.
+  uniq-by-line: true
   max-issues-per-linter: 0
   max-same-issues: 0

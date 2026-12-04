@@ -17,7 +17,7 @@ func (r *TasksRepository) CompleteTask(
 ) error {
 	query := `
 		UPDATE tasks
-		SET status_id   = CASE WHEN enabled AND interval_sec > 0 THEN $2 ELSE $3 END,
+		SET status_id   = CASE WHEN enabled AND interval_sec > 0 THEN $2::integer ELSE $3::integer END,
 		    enabled     = enabled AND interval_sec > 0,
 		    last_status_id = $4,
 		    last_run_at = $5,
@@ -36,8 +36,11 @@ func (r *TasksRepository) CompleteTask(
 		opCtx,
 		query,
 		taskID,
-		int64(statuses.StatusPending),
-		int64(statuses.StatusDisabled),
+		// ::integer в ветках CASE обязателен: pgx не шлёт OID параметров,
+		// сервер выводит тип из контекста, а у CASE его нет — без явного
+		// каста CASE сводится к text и присваивание в integer падает.
+		statuses.StatusPending,
+		statuses.StatusDisabled,
 		int64(lastStatus),
 		now,
 		errMsg,
@@ -70,9 +73,9 @@ func (r *TasksRepository) ReleaseClaimToPending(ctx context.Context, taskID int6
 		opCtx,
 		query,
 		taskID,
-		int64(statuses.StatusPending),
+		statuses.StatusPending,
 		now,
-		int64(statuses.StatusRunning),
+		statuses.StatusRunning,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to release interrupted task: %w", err)
