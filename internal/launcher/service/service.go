@@ -73,6 +73,14 @@ func Main() error {
 	if err != nil {
 		return err
 	}
+	// Windows SCM запускает службу из C:\Windows\System32 и не применяет
+	// WorkingDirectory из конфига kardianos/service. Переключаемся явно,
+	// чтобы относительные пути shell-задач разрешались от каталога сборки.
+	if cfg.WorkingDirectory != "" {
+		if err := os.Chdir(cfg.WorkingDirectory); err != nil {
+			return fmt.Errorf("set working directory %q: %w", cfg.WorkingDirectory, err)
+		}
+	}
 
 	s, err := kservice.New(&program{}, cfg)
 	if err != nil {

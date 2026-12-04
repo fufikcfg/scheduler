@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/fufikcfg/scheduler/internal/apperr"
@@ -125,8 +126,11 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 }
 
 func (b *cappedBuffer) String() string {
+	// Windows-команды часто пишут stderr в CP866/CP1251. Заменяем битые
+	// последовательности, чтобы zap и PostgreSQL UTF-8 не отбрасывали результат.
+	output := strings.ToValidUTF8(string(b.buf), "\uFFFD")
 	if b.truncated {
-		return string(b.buf) + "...(truncated)"
+		return output + "...(truncated)"
 	}
-	return string(b.buf)
+	return output
 }

@@ -16,7 +16,7 @@ def main() -> int:
 
     try:
         load = "%.2f %.2f %.2f" % os.getloadavg()
-    except OSError:
+    except (OSError, AttributeError):
         load = "n/a"
 
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")

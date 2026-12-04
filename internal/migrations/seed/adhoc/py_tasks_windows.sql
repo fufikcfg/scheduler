@@ -16,7 +16,7 @@
 INSERT INTO tasks (name, enabled, type, config, status_id,
                    interval_sec, next_run_at, updated_at, created_at)
 VALUES ('adhoc-py-win-heartbeat', TRUE, 'shell',
-        '{"command":"python.exe","args":["storage/scripts/py/heartbeat.py","--label","soak-windows"],"timeout_seconds":30}'::jsonb,
+        '{"command":"python.exe","args":["-X","utf8","storage/scripts/py/heartbeat.py","--label","soak-windows"],"timeout_seconds":30}'::jsonb,
         1,
         300, EXTRACT(EPOCH FROM NOW())::BIGINT + 10,
         EXTRACT(EPOCH FROM NOW())::BIGINT, EXTRACT(EPOCH FROM NOW())::BIGINT)
@@ -26,7 +26,7 @@ ON CONFLICT (name) DO NOTHING;
 INSERT INTO tasks (name, enabled, type, config, status_id,
                    interval_sec, next_run_at, updated_at, created_at)
 VALUES ('adhoc-py-win-metrics', TRUE, 'shell',
-        '{"command":"python.exe","args":["storage/scripts/py/metrics.py","--series","soak-windows"],"timeout_seconds":30}'::jsonb,
+        '{"command":"python.exe","args":["-X","utf8","storage/scripts/py/metrics.py","--series","soak-windows"],"timeout_seconds":30}'::jsonb,
         1,
         600, EXTRACT(EPOCH FROM NOW())::BIGINT + 30,
         EXTRACT(EPOCH FROM NOW())::BIGINT, EXTRACT(EPOCH FROM NOW())::BIGINT)
@@ -36,7 +36,7 @@ ON CONFLICT (name) DO NOTHING;
 INSERT INTO tasks (name, enabled, type, config, status_id,
                    interval_sec, next_run_at, updated_at, created_at)
 VALUES ('adhoc-py-win-flaky', TRUE, 'shell',
-        '{"command":"python.exe","args":["storage/scripts/py/flaky.py","--fail-rate","0.3"],"timeout_seconds":30}'::jsonb,
+        '{"command":"python.exe","args":["-X","utf8","storage/scripts/py/flaky.py","--fail-rate","0.3"],"timeout_seconds":30}'::jsonb,
         1,
         900, EXTRACT(EPOCH FROM NOW())::BIGINT + 60,
         EXTRACT(EPOCH FROM NOW())::BIGINT, EXTRACT(EPOCH FROM NOW())::BIGINT)
@@ -47,7 +47,7 @@ ON CONFLICT (name) DO NOTHING;
 INSERT INTO tasks (name, enabled, type, config, status_id,
                    interval_sec, next_run_at, updated_at, created_at)
 VALUES ('adhoc-py-win-sleeper-ok', TRUE, 'shell',
-        '{"command":"python.exe","args":["storage/scripts/py/sleeper.py","--seconds","20","--step","5"],"timeout_seconds":60}'::jsonb,
+        '{"command":"python.exe","args":["-X","utf8","storage/scripts/py/sleeper.py","--seconds","20","--step","5"],"timeout_seconds":60}'::jsonb,
         1,
         1800, EXTRACT(EPOCH FROM NOW())::BIGINT + 90,
         EXTRACT(EPOCH FROM NOW())::BIGINT, EXTRACT(EPOCH FROM NOW())::BIGINT)
@@ -58,7 +58,7 @@ ON CONFLICT (name) DO NOTHING;
 INSERT INTO tasks (name, enabled, type, config, status_id,
                    interval_sec, next_run_at, updated_at, created_at)
 VALUES ('adhoc-py-win-sleeper-timeout', TRUE, 'shell',
-        '{"command":"python.exe","args":["storage/scripts/py/sleeper.py","--seconds","120"],"timeout_seconds":10}'::jsonb,
+        '{"command":"python.exe","args":["-X","utf8","storage/scripts/py/sleeper.py","--seconds","120"],"timeout_seconds":10}'::jsonb,
         1,
         3600, EXTRACT(EPOCH FROM NOW())::BIGINT + 120,
         EXTRACT(EPOCH FROM NOW())::BIGINT, EXTRACT(EPOCH FROM NOW())::BIGINT)
@@ -69,7 +69,7 @@ ON CONFLICT (name) DO NOTHING;
 INSERT INTO tasks (name, enabled, type, config, status_id,
                    interval_sec, next_run_at, updated_at, created_at)
 VALUES ('adhoc-py-win-sysmetrics', TRUE, 'shell',
-        '{"command":"python.exe","args":["storage/scripts/py/sys_metrics_windows.py","--once","--task","adhoc-py-win-sysmetrics"],"timeout_seconds":60}'::jsonb,
+        '{"command":"python.exe","args":["-X","utf8","storage/scripts/py/sys_metrics_windows.py","--once","--task","adhoc-py-win-sysmetrics"],"timeout_seconds":60}'::jsonb,
         1,
         1800, EXTRACT(EPOCH FROM NOW())::BIGINT + 60,
         EXTRACT(EPOCH FROM NOW())::BIGINT, EXTRACT(EPOCH FROM NOW())::BIGINT)
@@ -79,7 +79,7 @@ ON CONFLICT (name) DO NOTHING;
 INSERT INTO tasks (name, enabled, type, config, status_id,
                    interval_sec, next_run_at, updated_at, created_at)
 VALUES ('adhoc-py-win-oneshot', TRUE, 'shell',
-        '{"command":"python.exe","args":["storage/scripts/py/heartbeat.py","--label","oneshot-windows"],"timeout_seconds":30}'::jsonb,
+        '{"command":"python.exe","args":["-X","utf8","storage/scripts/py/heartbeat.py","--label","oneshot-windows"],"timeout_seconds":30}'::jsonb,
         1,
         0, EXTRACT(EPOCH FROM NOW())::BIGINT,
         EXTRACT(EPOCH FROM NOW())::BIGINT, EXTRACT(EPOCH FROM NOW())::BIGINT)
@@ -89,7 +89,7 @@ ON CONFLICT (name) DO NOTHING;
 INSERT INTO tasks (name, enabled, type, config, status_id,
                    interval_sec, next_run_at, updated_at, created_at)
 VALUES ('adhoc-py-win-disabled', FALSE, 'shell',
-        '{"command":"python.exe","args":["storage/scripts/py/heartbeat.py","--label","disabled-windows"],"timeout_seconds":30}'::jsonb,
+        '{"command":"python.exe","args":["-X","utf8","storage/scripts/py/heartbeat.py","--label","disabled-windows"],"timeout_seconds":30}'::jsonb,
         5,
         300, EXTRACT(EPOCH FROM NOW())::BIGINT,
         EXTRACT(EPOCH FROM NOW())::BIGINT, EXTRACT(EPOCH FROM NOW())::BIGINT)
