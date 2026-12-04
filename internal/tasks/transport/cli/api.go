@@ -27,7 +27,7 @@ func (a api) CreateTask(ctx context.Context, body any) (json.RawMessage, error) 
 }
 
 func (a api) UpdateTask(ctx context.Context, id string, body any) (json.RawMessage, error) {
-	return a.Do(ctx, http.MethodPut, "/tasks/"+url.PathEscape(id), nil, body)
+	return a.Do(ctx, http.MethodPatch, "/tasks/"+url.PathEscape(id), nil, body)
 }
 
 func (a api) DeleteTask(ctx context.Context, id string) (json.RawMessage, error) {

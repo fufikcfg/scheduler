@@ -79,6 +79,31 @@ func TestTaskCreateSendsBody(t *testing.T) {
 	}
 }
 
+func TestTaskUpdateUsesPatch(t *testing.T) {
+	var gotMethod string
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"success","data":{"id":"4","name":"echo-job","intervalSec":30}}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	err := taskcli.Execute([]string{"task", "update", "4", "--interval", "30"}, io.Discard, io.Discard, func() (*basecli.Client, error) {
+		return basecli.NewClient(srv.URL, "secret"), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotMethod != http.MethodPatch {
+		t.Fatalf("method = %s, want PATCH", gotMethod)
+	}
+	if gotPath != "/api/v1/tasks/4" {
+		t.Fatalf("path = %q", gotPath)
+	}
+}
+
 func TestTaskUpdateRequiresAFlag(t *testing.T) {
 	err := taskcli.Execute([]string{"task", "update", "4"}, io.Discard, io.Discard, func() (*basecli.Client, error) {
 		t.Fatal("client should not be created")

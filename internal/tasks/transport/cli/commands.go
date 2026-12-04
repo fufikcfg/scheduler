@@ -155,7 +155,7 @@ func newCreateCmd(load basecli.ClientLoader) *cobra.Command {
 func newUpdateCmd(load basecli.ClientLoader) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update <id>",
-		Short: "PUT /api/v1/tasks/{id}",
+		Short: "PATCH /api/v1/tasks/{id}",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := taskID(args[0])
