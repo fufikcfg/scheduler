@@ -73,10 +73,30 @@ Windows-аналоги: `Makefile.bat env`, `Makefile.bat key-generate-env`, `Ma
 | `service` | `go build -tags service -o bin/scheduler ./cmd/schedulerapp` | бинарник с поддержкой Windows-службы |
 
 ```bash
-make build                         # -> bin/scheduler, bin/.env, bin/settings.xml
-make build-dist VERSION=0.2.0      # -> dist/0.2.0/scheduler, .env, settings.xml
-make build-dist                    # версия из CHANGELOG.md / CHANGELOG.md (или "snapshot")
+make build                         # -> bin/scheduler, существующие корневые конфиги, весь storage
+make build-dist VERSION=0.2.0      # -> dist/0.2.0/scheduler и существующие конфиги; без storage
+make build-dist                    # версия из CHANGELOG.md (или "snapshot"), без storage
 ```
+
+### Копирование `storage` в `build-dist`
+
+По умолчанию `build-dist` не копирует `storage`. Состав задаётся параметром `STORAGE`:
+
+```bash
+make build-dist VERSION=0.2.0 STORAGE=scripts/py       # один подкаталог
+make build-dist VERSION=0.2.0 STORAGE=dir1,dir2/nested # несколько через запятую
+make build-dist VERSION=0.2.0 STORAGE=all              # весь storage
+```
+
+Windows — третьим аргументом после версии:
+
+```bat
+Makefile.bat build-dist 0.2.0 scripts/py
+Makefile.bat build-dist 0.2.0 "dir1,dir2/nested"
+Makefile.bat build-dist 0.2.0 all
+```
+
+Подкаталоги указываются с `/`, относительно корня `storage/`. Абсолютные пути, `..` и несуществующие каталоги запрещены. Перед копированием прежний `dist/<version>/storage` удаляется, чтобы при смене набора в артефакте не оставались старые файлы. Поведение обычной `make build` не меняется: она копирует весь `storage`.
 
 ### Версия сборки
 
@@ -91,7 +111,7 @@ make build-dist                    # версия из CHANGELOG.md / CHANGELOG.
 
 Релизный workflow ([`.github/workflows/release.yml`](../.github/workflows/release.yml)) при теге `v*` вшивает в артефакты имя тега целиком (например `v0.2.0`).
 
-Скрипты копируют в каталог сборки **оба** файла настроек (если какого-то нет — создают из примера). Непустой тег в `settings.xml` применяется только когда этой переменной нет в окружении и в `.env`. Пустой тег не затирает значение. Если оба файла заполнены по-разному, побеждает `.env`.
+Скрипты копируют в каталог сборки только существующие в корне `.env` и/или `settings.xml`; недостающий конфиг не создаётся из примера. Если в корне нет ни одного конфига, сборка завершается ошибкой. При повторной сборке в тот же каталог старые `.env` и `settings.xml` сначала удаляются из результата, поэтому после перехода с двух конфигов на один устаревший файл не остаётся. Непустой тег в `settings.xml` применяется только когда этой переменной нет в окружении и в `.env`. Пустой тег не затирает значение. Если оба файла заполнены по-разному, побеждает `.env`.
 
 На Windows при `APP_BIN=service` в `bin/scripts/` дополнительно кладутся `service_*.bat`.
 

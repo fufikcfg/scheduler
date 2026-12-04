@@ -136,18 +136,25 @@ Makefile.bat build
 Релизная сборка → `dist/<version>/`:
 
 ```bash
-make build-dist VERSION=0.1.0
-make build-dist    # версия из CHANGELOG.md / CHANGELOG.md, иначе "snapshot"
+make build-dist VERSION=0.1.0                       # без storage
+make build-dist VERSION=0.1.0 STORAGE=scripts/py    # только storage/scripts/py
+make build-dist VERSION=0.1.0 STORAGE=dir1,dir2/nested
+make build-dist VERSION=0.1.0 STORAGE=all           # весь storage
+make build-dist                                     # версия из CHANGELOG.md, без storage
 ```
 
 ```bat
 Makefile.bat build-dist 0.1.0
-Makefile.bat build-dist
+Makefile.bat build-dist 0.1.0 scripts/py
+Makefile.bat build-dist 0.1.0 "dir1,dir2/nested"
+Makefile.bat build-dist 0.1.0 all
 ```
+
+`STORAGE` — пустое значение, `all` или список подкаталогов `storage/` через запятую. Пути указываются с `/`, относительно `storage/`; абсолютные пути, `..` и несуществующие каталоги отклоняются. При повторной сборке старый `dist/<version>/storage` удаляется перед копированием выбранного набора. Локальная `make build` по-прежнему копирует весь `storage`.
 
 Версия вшивается в бинарник (`-ldflags -X …/cli.Version`): `scheduler version` или `scheduler --version` её печатает.
 
-В артефакт копируется `.env`. При `APP_BIN=service` на Windows дополнительно кладутся `scripts/service_*.bat`.
+В артефакт копируются только те конфиги, которые есть в корне: `.env` и/или `settings.xml`. Недостающие файлы из примеров не создаются; при повторной сборке в тот же каталог отсутствующий в корне конфиг удаляется из результата. Если в корне нет ни одного конфига, сборка завершается ошибкой. При `APP_BIN=service` на Windows дополнительно кладутся `scripts/service_*.bat`.
 
 ## Windows-служба
 
@@ -225,7 +232,7 @@ Auth на `/api/*`: заголовок `X-PRIVATE-TOKEN` = `APP_KEY`, со сп�
 | `GET` | `/tasks` | Список. Query: `enabled`, `type`, `status`, `limit` (опц.), `offset`, `fields` |
 | `GET` | `/tasks/{id}` | Одна задача. Query: `fields` |
 | `POST` | `/tasks` | Создать. Повтор с тем же `name` возвращает уже существующую задачу (HTTP 200, без второй записи) |
-| `PUT` | `/tasks/{id}` | Обновить переданные поля |
+| `PATCH` | `/tasks/{id}` | Обновить переданные поля |
 | `DELETE` | `/tasks/{id}` | Удалить |
 | `POST` | `/tasks/{id}/enable` | Включить |
 | `POST` | `/tasks/{id}/disable` | Выключить |

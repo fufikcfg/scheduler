@@ -136,7 +136,7 @@ Windows:
 { "url": "https://api.example.org/cache/flush", "method": "PUT", "expected_statuses": [200, 204] }
 ```
 
-Ошибки валидации (при `POST`/`PUT /tasks` возвращаются в `fields` ответа `400`):
+Ошибки валидации (при `POST /tasks` и `PATCH /tasks/{id}` возвращаются в `fields` ответа `400`):
 
 | Поле (`name`) | Текст (`message`) | Причина |
 |---|---|---|
