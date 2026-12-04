@@ -17,8 +17,6 @@ const taskRunColumns = `
 	output_head
 `
 
-// InsertTaskRun — одна запись истории; вызывается из lifecycle на завершение
-// запуска (success/failed/interrupted).
 func (r *TasksRepository) InsertTaskRun(ctx context.Context, run domain.TaskRun) error {
 	query := `
 		INSERT INTO task_runs (
@@ -45,8 +43,6 @@ func (r *TasksRepository) InsertTaskRun(ctx context.Context, run domain.TaskRun)
 	return nil
 }
 
-// ListTaskRuns — история запусков задачи, свежие первыми.
-// COUNT(*) OVER () — как в ListTasks: total консистентен с выборкой.
 func (r *TasksRepository) ListTaskRuns(
 	ctx context.Context,
 	filter domain.TaskRunListFilter,

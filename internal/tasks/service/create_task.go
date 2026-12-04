@@ -33,9 +33,6 @@ func (s *TasksService) CreateTask(ctx context.Context, task domain.Task) (domain
 	}
 
 	if !inserted {
-		// Задача с таким name уже есть: идентичное определение — вернуть
-		// существующую (идемпотентность), отличающееся — конфликт, иначе
-		// клиент считает, что создал новую задачу, а получил чужую.
 		if !SameDefinition(created, task) {
 			return domain.Task{}, false, fmt.Errorf(
 				"%w: task with name %q already exists with a different definition",
@@ -74,7 +71,6 @@ func (s *TasksService) validateTask(task domain.Task) error {
 	}
 
 	if len(fields) == 0 {
-		// Конфиг валидируем, только когда известен тип.
 		if err := s.handlers.ValidateConfig(task.Type, task.Config); err != nil {
 			var ve *apperr.ValidationError
 			if errors.As(err, &ve) {

@@ -21,27 +21,17 @@ type Config struct {
 }
 
 type AppConfig struct {
-	Key            string        `config:"APP_KEY" validate:"required,notblank"`
-	AllowIP        string        `config:"APP_ALLOW_IP"`
-	Name           string        `config:"APP_NAME,default=scheduler" validate:"notblank,dns_rfc1035_label"`
-	SyncLoop       time.Duration `config:"APP_SYNC_LOOP" validate:"required,mindur=1s"`
-	LockTimeout    time.Duration `config:"APP_LOCK_TIMEOUT,default=5m" validate:"nonneg"`
-	WorkerLimit    int           `config:"APP_WORKER_LIMIT" validate:"positive"`
-	JobBuffer      int           `config:"APP_JOB_BUFFER" validate:"positive"`
-	APIMaxLimitRaw string        `config:"APP_API_MAX_LIMIT"`
-	APIMaxLimit    int           `validate:"nonneg"`
-	ShutdownGrace  time.Duration `config:"APP_SHUTDOWN_GRACE,default=30s" validate:"nonneg"`
-	// AllowShellTasks включает исполнитель shell (удалённый запуск команд).
-	// По умолчанию выключен: задачи с type=shell не создаются и не исполняются.
-	//
-	// Deprecated: действует, только пока не задан APP_EXECUTORS_ALLOWED.
-	AllowShellTasks bool `config:"APP_ALLOW_SHELL_TASKS"`
-	// ExecutorsAllowedRaw — JSON-строка APP_EXECUTORS_ALLOWED: мапа
-	// разрешённых типов исполнителей и их ограничений (см. docs/CONFIGURATION.md).
-	ExecutorsAllowedRaw string `config:"APP_EXECUTORS_ALLOWED"`
-	// ExecutorsAllowed — разобранная политика; имеет смысл, когда
-	// ExecutorsAllowedSet=true. Пустая строка в источнике = "не задано"
-	// (fallback на AllowShellTasks); "{}" = задано и разрешено всё.
+	Key                 string        `config:"APP_KEY" validate:"required,notblank"`
+	AllowIP             string        `config:"APP_ALLOW_IP"`
+	Name                string        `config:"APP_NAME,default=scheduler" validate:"notblank,dns_rfc1035_label"`
+	SyncLoop            time.Duration `config:"APP_SYNC_LOOP" validate:"required,mindur=1s"`
+	LockTimeout         time.Duration `config:"APP_LOCK_TIMEOUT,default=5m" validate:"nonneg"`
+	WorkerLimit         int           `config:"APP_WORKER_LIMIT" validate:"positive"`
+	JobBuffer           int           `config:"APP_JOB_BUFFER" validate:"positive"`
+	APIMaxLimitRaw      string        `config:"APP_API_MAX_LIMIT"`
+	APIMaxLimit         int           `validate:"nonneg"`
+	ShutdownGrace       time.Duration `config:"APP_SHUTDOWN_GRACE,default=30s" validate:"nonneg"`
+	ExecutorsAllowedRaw string        `config:"APP_EXECUTORS_ALLOWED"`
 	ExecutorsAllowed    executor.ExecutorsPolicy
 	ExecutorsAllowedSet bool
 }

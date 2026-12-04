@@ -28,7 +28,6 @@ type scanner interface {
 	Scan(dest ...any) error
 }
 
-// taskScanDests — адреса полей в порядке taskColumns; общий список для обоих сканеров.
 func taskScanDests(task *domain.Task) []any {
 	return []any{
 		&task.ID,
@@ -57,7 +56,6 @@ func scanTask(s scanner) (domain.Task, error) {
 	return task, nil
 }
 
-// scanTaskWithTotal — для ListTasks с COUNT(*) OVER () последней колонкой.
 func scanTaskWithTotal(s scanner) (domain.Task, int64, error) {
 	var task domain.Task
 	var total int64

@@ -7,8 +7,6 @@ import (
 	"github.com/fufikcfg/scheduler/internal/tasks/domain"
 )
 
-// taskItems — куча container/heap. Наружу не торчит: Push/Pop в обход
-// TaskQueue ломают мьютекс и инвариант «один id — один слот».
 type taskItems struct {
 	items []*domain.Task
 	index map[int64]int

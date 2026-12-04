@@ -36,9 +36,6 @@ func (r *TasksRepository) CompleteTask(
 		opCtx,
 		query,
 		taskID,
-		// ::integer в ветках CASE обязателен: pgx не шлёт OID параметров,
-		// сервер выводит тип из контекста, а у CASE его нет — без явного
-		// каста CASE сводится к text и присваивание в integer падает.
 		statuses.StatusPending,
 		statuses.StatusDisabled,
 		int64(lastStatus),

@@ -278,7 +278,7 @@ docker run --rm --env-file .env -e DB_HOST=host.docker.internal -e APP_SERVER_UR
 docker run --rm --env-file .env -e DB_HOST=host.docker.internal scheduler:local migrate up
 ```
 
-Учтите: внутри контейнера `shell`-задачи выполняются в окружении контейнера (нужные утилиты надо добавить в образ; сам исполнитель по умолчанию выключен — `APP_ALLOW_SHELL_TASKS`), а `APP_ALLOW_IP` увидит IP docker-сети, а не хоста.
+Учтите: внутри контейнера `shell`-задачи выполняются в окружении контейнера (нужные утилиты надо добавить в образ; сам исполнитель по умолчанию выключен и включается через `APP_EXECUTORS_ALLOWED`), а `APP_ALLOW_IP` увидит IP docker-сети, а не хоста.
 
 ---
 
@@ -380,7 +380,7 @@ find /opt/scheduler/logs -name '*.log' -mtime +14 -delete
 
 ### Мониторинг
 
-Health-endpoint пока нет (CHECKLIST #8). Варианты проверки живости:
+Варианты проверки живости:
 
 - `GET /api/v1/tasks?limit=1` с токеном → `200` означает, что HTTP-слой и БД работают.
 - SQL: задачи, у которых `next_run_at` сильно в прошлом при `enabled = TRUE` и статусе не `RUNNING`, — признак того, что планировщик не работает:

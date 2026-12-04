@@ -70,14 +70,10 @@ func formatEntry(ent zapcore.Entry, fields []zapcore.Field) string {
 		b.WriteString(sanitize(ent.Stack))
 	}
 
-	// Перевод строки зависит от ОС: CRLF нужен только Windows-консоли
-	// (там один LF сдвигает курсор вниз без возврата в колонку 0),
-	// на Unix CR в файле мешает grep/tail.
 	b.WriteString(lineEnding)
 	return b.String()
 }
 
-// lineEnding — CRLF на Windows, LF на остальных ОС.
 var lineEnding = "\n"
 
 func init() {
@@ -162,7 +158,6 @@ func sanitize(value string) string {
 		case r == '\n' || r == '\r' || r == '\t':
 			b.WriteByte(' ')
 		case r < 0x20 || r == 0x7f:
-			// drop other control chars (BEL, BS, ESC, …)
 		default:
 			b.WriteRune(r)
 		}

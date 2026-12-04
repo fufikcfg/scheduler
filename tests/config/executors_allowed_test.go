@@ -30,7 +30,7 @@ func unsetAll(t *testing.T) {
 		"APP_SYNC_LOOP", "APP_WORKER_LIMIT", "APP_JOB_BUFFER",
 		"APP_SERVER_URL", "APP_SERVER_PORT", "APP_SERVER_HTTP_TIMEOUT",
 		"APP_KEY", "APP_NAME", "APP_LOCK_TIMEOUT", "APP_ALLOW_IP", "APP_API_MAX_LIMIT",
-		"APP_ALLOW_SHELL_TASKS", "APP_EXECUTORS_ALLOWED",
+		"APP_EXECUTORS_ALLOWED",
 		"DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME", "DB_TIMEOUT",
 		"LOGGER_LEVEL", "LOGGER_PATH", "LOGGER_FORMAT", "LOGGER_MAX_SIZE_MB",
 	)
@@ -81,17 +81,13 @@ func TestExecutorsAllowedEmptyObjectAllowsEverything(t *testing.T) {
 	}
 }
 
-func TestExecutorsAllowedAbsentFallsBack(t *testing.T) {
+func TestExecutorsAllowedAbsentByDefault(t *testing.T) {
 	cfg, err := loadWithEnv(t, "")
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
 	if cfg.App.ExecutorsAllowedSet {
 		t.Fatal("ExecutorsAllowedSet = true, want false when the option is absent")
-	}
-	//nolint:staticcheck // SA1019: тест сознательно проверяет дефолт deprecated-поля AllowShellTasks.
-	if cfg.App.AllowShellTasks {
-		t.Fatal("AllowShellTasks = true, want default false")
 	}
 }
 

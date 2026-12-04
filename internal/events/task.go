@@ -20,10 +20,6 @@ type TaskStarted struct {
 	WorkerID int
 }
 
-// TaskFinished/TaskFailed/TaskInterrupted несут метки запуска
-// (StartedAt/FinishedAt, unix-секунды) — по ним lifecycle пишет историю
-// запусков в task_runs; у завершённых и упавших есть ещё и вывод (Output),
-// уже ограниченный исполнителем.
 type TaskFinished struct {
 	Output     string
 	StartedAt  int64

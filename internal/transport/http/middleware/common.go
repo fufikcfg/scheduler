@@ -17,8 +17,7 @@ import (
 
 const (
 	RequestIDHeader string = "X-Request-ID"
-	// ClientHeader помечает источник запроса (cli и т.п.), попадает в access-лог.
-	ClientHeader string = "X-Scheduler-Client"
+	ClientHeader    string = "X-Scheduler-Client"
 )
 
 type Middleware func(http.Handler) http.Handler
@@ -91,8 +90,6 @@ func Logger(log *logger.Logger) Middleware {
 	}
 }
 
-// requestClient возвращает метку источника запроса для access-лога:
-// значение X-Scheduler-Client, либо "api", если заголовка нет.
 func requestClient(r *http.Request) string {
 	if client := strings.TrimSpace(r.Header.Get(ClientHeader)); client != "" {
 		return client

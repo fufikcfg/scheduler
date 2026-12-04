@@ -23,7 +23,7 @@ func HandleArgs(args []string) (bool, error) {
 }
 
 func Execute(args []string, stdout, stderr io.Writer, load basecli.ClientLoader) error {
-	return basecli.Execute(args, stdout, stderr, load, Commands(load))
+	return basecli.Execute(args, stdout, stderr, Commands(load))
 }
 
 func Commands(load basecli.ClientLoader) *cobra.Command {

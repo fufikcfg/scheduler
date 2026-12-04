@@ -10,7 +10,6 @@ import (
 	"go.uber.org/zap"
 )
 
-// DueTaskSource — чтение хранилища для SyncLoop. Конкретный сервис его удовлетворяет.
 type DueTaskSource interface {
 	UnlockStale(ctx context.Context, olderThanUnix int64) (int64, error)
 	GetTasksDueWithin(ctx context.Context, within time.Duration) ([]domain.Task, error)

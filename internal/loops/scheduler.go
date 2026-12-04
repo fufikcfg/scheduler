@@ -10,21 +10,11 @@ import (
 	"go.uber.org/zap"
 )
 
-// TaskClaimer забирает задачу в БД до отправки в jobs.
-// Пока строка залочена, SyncLoop не видит её старый next_run_at.
 type TaskClaimer interface {
 	ClaimTask(ctx context.Context, taskID int64) (domain.Task, bool, error)
 	ReleaseClaim(ctx context.Context, taskID int64) error
 }
 
-// SchedulerLoop
-// отвечает за:
-// выбор ближайшей задачи из heap
-// ожидание её времени
-// отправку в jobs
-// next_run_at в БД и повторная постановка в heap делаются только после завершения.
-// Иначе SyncLoop читает старый next_run_at и ставит тот же запуск ещё раз.
-// На время выполнения задача залочена в БД и помечена in-flight.
 type SchedulerLoop struct {
 	heap       *schedule.TaskQueue
 	logger     *logger.Logger
@@ -118,8 +108,6 @@ func (sl *SchedulerLoop) dispatch(ctx context.Context, task *domain.Task) {
 		sl.heap.ClearInFlight(task.ID)
 		sl.heap.PushTask(task)
 		sl.claimFails++
-		// Экспоненциальный backoff при недоступной БД: фиксированная секунда
-		// при длительном сбое превращалась в бессмысленный шумный цикл.
 		select {
 		case <-ctx.Done():
 		case <-time.After(sl.claimBackoff()):
@@ -168,12 +156,6 @@ const (
 	claimBackoffMax  = 30 * time.Second
 )
 
-// claimBackoff растёт с числом подряд идущих ошибок claim и сбрасывается
-// после первого успешного обращения к БД.
 func (sl *SchedulerLoop) claimBackoff() time.Duration {
-	wait := claimBackoffBase << (sl.claimFails - 1)
-	if wait > claimBackoffMax {
-		wait = claimBackoffMax
-	}
-	return wait
+	return min(claimBackoffBase<<(sl.claimFails-1), claimBackoffMax)
 }

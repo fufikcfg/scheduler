@@ -57,8 +57,6 @@ func (r *Response) Success(statusCode int, data any) {
 	r.write(statusCode, envelope{Status: statusSuccess, Data: data})
 }
 
-// NoContent — 204 без тела: envelope и Content-Type не нужны,
-// тела у ответа нет по определению кода.
 func (r *Response) NoContent() {
 	r.rw.WriteHeader(http.StatusNoContent)
 }

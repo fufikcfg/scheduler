@@ -45,8 +45,6 @@ func Validate(w http.ResponseWriter, r *http.Request, dest any) error {
 	return nil
 }
 
-// requireJSONContentType требует Content-Type: application/json
-// (с параметрами вида charset тоже подходит).
 func requireJSONContentType(r *http.Request) error {
 	header := strings.TrimSpace(r.Header.Get("Content-Type"))
 	if header == "" {

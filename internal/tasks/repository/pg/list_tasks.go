@@ -11,8 +11,6 @@ import (
 func (r *TasksRepository) ListTasks(ctx context.Context, filter domain.ListFilter) (domain.ListResult, error) {
 	where, args := buildListWhere(filter)
 
-	// COUNT(*) OVER () возвращает total по всей выборке в каждой строке —
-	// один запрос вместо пары COUNT + SELECT без транзакции.
 	query := `SELECT` + taskColumns + `, COUNT(*) OVER () AS total FROM tasks` + where +
 		` ORDER BY next_run_at ASC, id ASC`
 	if filter.Limit > 0 {

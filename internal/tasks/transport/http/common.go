@@ -13,8 +13,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// TaskDTOResponse — задача в ответах API. Числовые поля — числа, без
-// строкового id: асимметрии «id строкой, остальное числами» больше нет.
 type TaskDTOResponse struct {
 	ID          int64           `json:"id"`
 	Name        string          `json:"name"`
@@ -75,17 +73,12 @@ func parseTaskID(r *http.Request) (int64, error) {
 	return transport.ParseTaskID(chi.URLParam(r, "id"))
 }
 
-// tasksBasePath повторяет префикс роутера ("api") и версию ("v1"),
-// см. server.Router.registerSingle; нужен для заголовка Location.
 const tasksBasePath = "/api/v1/tasks"
 
 func taskLocation(taskID int64) string {
 	return tasksBasePath + "/" + strconv.FormatInt(taskID, 10)
 }
 
-// validateTaskType — проверка type на уровне запроса: ошибка уходит в fields
-// ответа 400 до похода в service. Бизнес-валидацию config под конкретный тип
-// это не заменяет — она остаётся в service через реестр исполнителей.
 func (h *TasksHandler) validateTaskType(taskType string) error {
 	if slices.Contains(h.allowedTypes, taskType) {
 		return nil

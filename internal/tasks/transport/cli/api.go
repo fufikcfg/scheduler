@@ -10,8 +10,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// api — клиент task-эндпоинтов поверх транспортного клиента.
-// Только пути /tasks: вся механика HTTP живёт в internal/transport/cli.
 type api struct{ *basecli.Client }
 
 func (a api) ListTasks(ctx context.Context, query url.Values) (json.RawMessage, error) {
@@ -46,7 +44,6 @@ func (a api) RunTask(ctx context.Context, id string) (json.RawMessage, error) {
 	return a.Do(ctx, http.MethodPost, "/tasks/"+url.PathEscape(id)+"/run", nil, nil)
 }
 
-// call адаптирует общий basecli.Call к task-клиенту.
 func call(load basecli.ClientLoader, cmd *cobra.Command, fn func(api) (json.RawMessage, error)) error {
 	return basecli.Call(load, cmd, func(client *basecli.Client) (json.RawMessage, error) {
 		return fn(api{client})

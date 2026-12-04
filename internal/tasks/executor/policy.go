@@ -41,7 +41,7 @@ type ExecutorsPolicy struct {
 
 // ParseExecutorsPolicy разбирает значение APP_EXECUTORS_ALLOWED.
 // Возвращает set=false, только если строка пустая (после trim) — это
-// «опция не задана», действует обратная совместимость с APP_ALLOW_SHELL_TASKS.
+// «опция не задана»: приложение регистрирует только http.
 // Пустой объект ("{}", "null") — set=true и unrestricted: разрешено всё.
 // Непустой объект разрешает только перечисленные типы.
 func ParseExecutorsPolicy(raw string) (policy ExecutorsPolicy, set bool, err error) {

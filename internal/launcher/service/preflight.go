@@ -52,6 +52,8 @@ func waitRunning(s kservice.Service, cfg config.Config) error {
 			return nil
 		case kservice.StatusStopped:
 			return fmt.Errorf("service died right after start, see runtime log in %s", logsDir)
+		case kservice.StatusUnknown:
+			return fmt.Errorf("service unknown after start, see runtime log in %s", logsDir)
 		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("service did not reach running state in 20s, see runtime log in %s", logsDir)

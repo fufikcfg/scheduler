@@ -5,8 +5,6 @@ import (
 	"os"
 )
 
-// HandleArgs обрабатывает базовые команды приложения (migrate, seed, seed:adhoc, version).
-// Возвращает handled=true, если команда распознана и выполнена.
 func HandleArgs(args []string) (handled bool, err error) {
 	if len(args) == 0 {
 		return false, nil

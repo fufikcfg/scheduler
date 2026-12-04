@@ -28,9 +28,6 @@ type TasksService interface {
 	ListTaskRuns(ctx context.Context, taskID int64, limit, offset int) (domain.TaskRunListResult, error)
 }
 
-// NewTasksHandler: allowedTypes — зарегистрированные типы исполнителей
-// (собираются в wire при регистрации), нужны для валидации поля type
-// на уровне запроса, до похода в service.
 func NewTasksHandler(
 	taskService TasksService,
 	apiConfig server.APIConfig,

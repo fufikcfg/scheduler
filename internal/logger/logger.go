@@ -47,7 +47,7 @@ func NewBundle(cfg config.LoggerConfig) (*Bundle, error) {
 
 	stdout := zapcore.Lock(zapcore.AddSync(nopSyncWriter{os.Stdout}))
 
-	opts := []zap.Option{}
+	var opts []zap.Option
 	if cfg.Format == FormatConsole {
 		opts = append(opts, zap.AddCaller())
 	}

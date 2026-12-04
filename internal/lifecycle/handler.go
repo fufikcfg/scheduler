@@ -12,8 +12,6 @@ import (
 	"go.uber.org/zap"
 )
 
-// TaskStateWriter — операции жизненного цикла, которые нужны обработчикам событий.
-// Конкретный *service.TasksService его удовлетворяет; пакет не импортирует service.
 type TaskStateWriter interface {
 	MarkStarted(ctx context.Context, taskID int64, instance string) error
 	MarkFinished(ctx context.Context, taskID int64) error
@@ -26,8 +24,6 @@ type TaskStateWriter interface {
 	RecordTaskRun(ctx context.Context, run domain.TaskRun) error
 }
 
-// EventHandler — обработчик события; алиас к events.Handler, чтобы
-// HandlerRegistry удовлетворял events.HandlerRegistry без импорта lifecycle в events.
 type EventHandler = events.Handler
 
 type HandlerRegistry struct {
@@ -88,7 +84,6 @@ func (h *BaseHandler) enqueueAfterComplete(ctx context.Context, taskID int64) er
 	return nil
 }
 
-// completeTask — общая часть finished/failed: зафиксировать исход и вернуть задачу в план.
 func (h *BaseHandler) completeTask(ctx context.Context, event events.Event, mark func(ctx context.Context) error) error {
 	if err := mark(ctx); err != nil {
 		h.logger.Error("failed to handle task completion event",
@@ -102,14 +97,6 @@ func (h *BaseHandler) completeTask(ctx context.Context, event events.Event, mark
 	return h.enqueueAfterComplete(ctx, event.TaskID)
 }
 
-// recordRun пишет завершившийся запуск в историю (task_runs). Метки и вывод
-// приходят в событии от воркера — точнее, чем перевосстанавливать их из
-// задачи после mark (locked_at к этому моменту уже снят). Ошибка записи
-// логируется, но не проваливает обработку: состояние задачи уже
-// зафиксировано, история — вторичный журнал.
-//
-// task_unsupported сюда не попадает осознанно: исполнение не начиналось,
-// факт фиксируется состоянием задачи (DISABLED + last_error).
 func (h *BaseHandler) recordRun(ctx context.Context, event events.Event, status string, errMsg *string) {
 	run := domain.TaskRun{
 		TaskID:     event.TaskID,

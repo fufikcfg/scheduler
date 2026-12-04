@@ -19,8 +19,6 @@ import (
 
 const responseLimit = 4 << 20
 
-// Client — транспортный HTTP-клиент CLI до API запущенного планировщика.
-// Ничего не знает про конкретные эндпоинты: их собирают пакеты модулей.
 type Client struct {
 	baseURL string
 	token   string
@@ -39,14 +37,13 @@ type APIError struct {
 
 func (e *APIError) Error() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s (%d %s)", e.Message, e.Code, e.Description)
+	_, _ = fmt.Fprintf(&b, "%s (%d %s)", e.Message, e.Code, e.Description)
 	for _, field := range e.Fields {
-		fmt.Fprintf(&b, "\n%s: %s", field.Name, field.Message)
+		_, _ = fmt.Fprintf(&b, "\n%s: %s", field.Name, field.Message)
 	}
 	return b.String()
 }
 
-// LoadClientFromConfig — ClientLoader по умолчанию: адрес и токен из конфига.
 func LoadClientFromConfig() (*Client, error) {
 	cfg, err := config.Load()
 	if err != nil {

@@ -9,14 +9,6 @@ import (
 	"github.com/fufikcfg/scheduler/internal/apperr"
 )
 
-// SelectFields keeps only requested camelCase keys from value.
-// Empty fieldsParam returns the original value unchanged.
-//
-// Maps are filtered in place. Structs and slices of structs are converted to
-// maps by reflection over json tags — one pass, without the JSON round-trip
-// per element; the final encoding happens once in write. Other types fall
-// back to the Marshal/Unmarshal path. Behaviour is identical either way:
-// unknown field names yield a 400 validation error.
 func SelectFields(value any, fieldsParam string) (any, error) {
 	wanted, err := ParseFields(fieldsParam)
 	if err != nil {
@@ -69,9 +61,12 @@ func SelectFields(value any, fieldsParam string) (any, error) {
 			out = append(out, filtered)
 		}
 		return out, nil
+	default:
+		return selectFieldsViaJSON(
+			value,
+			wanted,
+		)
 	}
-
-	return selectFieldsViaJSON(value, wanted)
 }
 
 // selectFieldsViaJSON — прежний путь для типов, которые не являются
@@ -139,7 +134,7 @@ func ParseFields(fieldsParam string) (map[string]struct{}, error) {
 	}
 
 	wanted := make(map[string]struct{})
-	for _, part := range strings.Split(fieldsParam, ",") {
+	for part := range strings.SplitSeq(fieldsParam, ",") {
 		name := strings.TrimSpace(part)
 		if name == "" {
 			return nil, apperr.NewValidationError(apperr.FieldError{

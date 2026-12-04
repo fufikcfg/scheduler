@@ -67,8 +67,6 @@ func (r *TasksRepository) SetEnabled(ctx context.Context, taskID int64, enabled 
 		query,
 		taskID,
 		enabled,
-		// ::integer в ветках CASE: у параметров нет контекста для вывода
-		// типа, без каста CASE сводится к text (см. CompleteTask).
 		statuses.StatusPending,
 		statuses.StatusDisabled,
 		now,

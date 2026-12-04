@@ -48,9 +48,6 @@ func (p *program) Stop(s kservice.Service) error {
 	return nil
 }
 
-// stopTimeout — та же производная от конфига, что и у binary-режима
-// (app.GracefulStopTimeout). Конфиг уже читался на Start; если повторное
-// чтение не удалось, ждём дефолтный потолок (30s HTTP + 30s grace + 5s).
 func stopTimeout() time.Duration {
 	cfg, err := config.Load()
 	if err != nil {
@@ -64,7 +61,6 @@ func Main() error {
 		return err
 	}
 
-	// Из консоли (Makefile.bat run) — обычный SIGINT, не обёртка службы.
 	if kservice.Interactive() {
 		return app.RunInteractive()
 	}
@@ -73,9 +69,6 @@ func Main() error {
 	if err != nil {
 		return err
 	}
-	// Windows SCM запускает службу из C:\Windows\System32 и не применяет
-	// WorkingDirectory из конфига kardianos/service. Переключаемся явно,
-	// чтобы относительные пути shell-задач разрешались от каталога сборки.
 	if cfg.WorkingDirectory != "" {
 		if err := os.Chdir(cfg.WorkingDirectory); err != nil {
 			return fmt.Errorf("set working directory %q: %w", cfg.WorkingDirectory, err)

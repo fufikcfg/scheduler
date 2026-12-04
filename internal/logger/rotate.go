@@ -32,8 +32,6 @@ type rotatingFile struct {
 	day  string
 }
 
-// newRotatingFile открывает текущий лог-файл. maxFiles и maxAge ограничивают
-// retention: 0 — без ограничения (старые файлы не удаляются).
 func newRotatingFile(dir, appName string, kind logKind, maxSize int64, maxFiles int, maxAge time.Duration) (*rotatingFile, error) {
 	r := &rotatingFile{
 		dir:      dir,
@@ -116,10 +114,6 @@ func (r *rotatingFile) rotate(now time.Time) error {
 	return nil
 }
 
-// enforceRetention удаляет старые файлы этого же потока (appName+kind):
-// сначала всё старше maxAge, затем лишнее сверх maxFiles (самые старые).
-// Вызывается при ротации; текущий открытый файл не удаляется никогда —
-// он самый свежий по времени модификации.
 func (r *rotatingFile) enforceRetention(now time.Time) {
 	if r.maxFiles <= 0 && r.maxAge <= 0 {
 		return

@@ -8,8 +8,6 @@ import (
 	"github.com/fufikcfg/scheduler/internal/transport/http/response"
 )
 
-// TaskRunDTOResponse — запись истории запусков в ответах API.
-// Метки — unix-секунды, как у Task.
 type TaskRunDTOResponse struct {
 	ID         int64   `json:"id"`
 	TaskID     int64   `json:"taskId"`
@@ -32,8 +30,6 @@ func TaskRunDTOFromDomain(run domain.TaskRun) TaskRunDTOResponse {
 	}
 }
 
-// ListTaskRuns — GET /tasks/{id}/runs: история запусков, свежие первыми.
-// Пагинация (limit/offset) и fields= — как у GET /tasks.
 func (h *TasksHandler) ListTaskRuns(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	responseHandler := response.NewResponse(logger.FromContext(ctx), w)

@@ -116,17 +116,10 @@ func Seed() error {
 	})
 }
 
-// seedAdhocDir — каталог внутри migrations.AdhocSeedFS с разовыми отладочными данными.
 const seedAdhocDir = "seed/adhoc"
 
-// adhocNameRE не даёт выйти за пределы seedAdhocDir (никаких «/», «..» и т.п.).
 var adhocNameRE = regexp.MustCompile(`^[a-z0-9_-]+$`)
 
-// SeedAdhoc применяет internal/migrations/seed/adhoc/<name>.sql в одной транзакции.
-// goose здесь не используется: файл — разовые тестовые/отладочные данные, не часть
-// схемы и не общий seed, таблица версий для него не ведётся. Идемпотентность —
-// ответственность SQL (INSERT ... ON CONFLICT (name) DO NOTHING): тогда файл
-// можно применять повторно.
 func SeedAdhoc(name string) error {
 	if !adhocNameRE.MatchString(name) {
 		return fmt.Errorf("invalid seed name %q: allowed only [a-z0-9_-]+", name)
@@ -142,8 +135,6 @@ func SeedAdhoc(name string) error {
 			return fmt.Errorf("begin tx: %w", err)
 		}
 		defer func() { _ = tx.Rollback() }()
-		// Запрос без параметров pgx выполняет по simple protocol,
-		// поэтому многостейтментный скрипт проходит одним Exec.
 		if _, err := tx.Exec(string(script)); err != nil {
 			return fmt.Errorf("apply %s: %w", file, err)
 		}
@@ -154,7 +145,6 @@ func SeedAdhoc(name string) error {
 	})
 }
 
-// adhocSeedNames — имена доступных seed-файлов без расширения (для usage-подсказки).
 func adhocSeedNames() []string {
 	entries, err := migrations.AdhocSeedFS.ReadDir(seedAdhocDir)
 	if err != nil {

@@ -1,15 +1,3 @@
-// Package health — ручки мониторинга /health и /ready. Они живут вне
-// tasks-модуля: проверяют процесс и БД, а не задачи. Обе публичные
-// (Route.Public — Auth не вешается), но проходят базовые middleware
-// (request-id, логирование).
-//
-// Пути версионируются вместе с остальным API (/api/v1/health,
-// /api/v1/ready) — Router строит путь как /{prefix}/{version}{path},
-// отдельного механизма «вне версии» у него нет.
-//
-// Ответы намеренно без стандартного envelope ({"status":"success",…}):
-// health-пробы парсятся оркестраторами и балансировщиками, им нужен
-// минимальный предсказуемый контракт.
 package health
 
 import (
@@ -22,11 +10,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// readyTimeout — потолок пинга БД: readiness-проба не должна висеть.
 const readyTimeout = 2 * time.Second
 
-// Pinger — минимум, который нужен readiness-пробе. *pool.ConnectionPool
-// удовлетворяет через встроенный *pgxpool.Pool.
 type Pinger interface {
 	Ping(ctx context.Context) error
 }
@@ -47,13 +32,10 @@ func (h *Handler) Routes() []server.Route {
 	}
 }
 
-// Health — liveness: процесс жив и обслуживает HTTP. Зависимости не
-// проверяются: по этой ручке оркестратор решает, перезапускать ли процесс.
 func (h *Handler) Health(w http.ResponseWriter, _ *http.Request) {
 	writeStatus(w, http.StatusOK)
 }
 
-// Ready — readiness: процесс готов принимать трафик, т.е. БД доступна.
 func (h *Handler) Ready(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), readyTimeout)
 	defer cancel()

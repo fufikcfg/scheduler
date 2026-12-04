@@ -114,27 +114,12 @@ func NewApp(ctx context.Context) (*App, error) {
 	return application, nil
 }
 
-// registerExecutors регистрирует исполнителей по APP_EXECUTORS_ALLOWED;
-// если опция не задана — по устаревшему флагу APP_ALLOW_SHELL_TASKS
-// (обратная совместимость). Тип, отсутствующий в непустой политике,
-// не регистрируется: такую задачу нельзя создать, а существующие
-// получают task_unsupported.
-//
-// Возвращает отсортированный список зарегистрированных типов — его HTTP-слой
-// использует для валидации поля type на уровне запроса.
 func registerExecutors(registry *executor.Registry, app config.AppConfig, log *logger.Logger) []string {
 	var types []string
 	if app.ExecutorsAllowedSet {
 		types = registerByPolicy(registry, app.ExecutorsAllowed, log)
 	} else {
-		//nolint:staticcheck // SA1019: AllowShellTasks deprecated, но читаем его ради обратной совместимости, пока не задан APP_EXECUTORS_ALLOWED.
-		if app.AllowShellTasks {
-			registry.Register("shell", executor.NewShellExecutor())
-			types = append(types, "shell")
-			log.Info("shell executor registered (APP_ALLOW_SHELL_TASKS is deprecated, use APP_EXECUTORS_ALLOWED)")
-		} else {
-			log.Info("shell executor is disabled (set APP_EXECUTORS_ALLOWED or APP_ALLOW_SHELL_TASKS=true to enable)")
-		}
+		log.Info("shell executor is disabled (set APP_EXECUTORS_ALLOWED to enable)")
 		registry.Register("http", executor.NewHTTPExecutor())
 		types = append(types, "http")
 	}

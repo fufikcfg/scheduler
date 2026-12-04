@@ -15,7 +15,6 @@ import (
 
 const PrivateTokenHeader = "X-PRIVATE-TOKEN"
 
-// ipAllowlist — распарсенный APP_ALLOW_IP: точные адреса и CIDR-префиксы.
 type ipAllowlist struct {
 	exact    map[netip.Addr]struct{}
 	prefixes []netip.Prefix
@@ -91,8 +90,6 @@ func Auth(apiKey string, allowIPs []string, log *logger.Logger) Middleware {
 	}
 }
 
-// clientAddr извлекает IP клиента из RemoteAddr; Unmap приводит
-// IPv4-mapped IPv6 (::ffff:127.0.0.1) к IPv4, чтобы совпадать с allowlist.
 func clientAddr(r *http.Request) (netip.Addr, bool) {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
