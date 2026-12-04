@@ -28,6 +28,14 @@ if exist ".env" (
 
 if /I "%~1"=="run" goto run
 if /I "%~1"=="migrate" goto migrate
+if /I "%~1"=="migrate-up" goto migrate_up
+if /I "%~1"=="migrate-down" goto migrate_down
+if /I "%~1"=="migrate-reset" goto migrate_reset
+if /I "%~1"=="migrate-refresh" goto migrate_refresh
+if /I "%~1"=="migrate-status" goto migrate_status
+if /I "%~1"=="migrate-version" goto migrate_version
+if /I "%~1"=="migrate-up-to" goto migrate_up_to
+if /I "%~1"=="migrate-down-to" goto migrate_down_to
 if /I "%~1"=="create-migration" goto create_migration
 if /I "%~1"=="seed" goto seed
 if /I "%~1"=="seed-adhoc" goto seed_adhoc
@@ -65,7 +73,36 @@ call "%~dp0scripts\win\run.bat"
 exit /b %ERRORLEVEL%
 
 :migrate
-call "%~dp0scripts\win\migrate.bat"
+:migrate_up
+call "%~dp0scripts\win\migrate.bat" up
+exit /b %ERRORLEVEL%
+
+:migrate_down
+call "%~dp0scripts\win\migrate.bat" down
+exit /b %ERRORLEVEL%
+
+:migrate_reset
+call "%~dp0scripts\win\migrate.bat" reset
+exit /b %ERRORLEVEL%
+
+:migrate_refresh
+call "%~dp0scripts\win\migrate.bat" refresh
+exit /b %ERRORLEVEL%
+
+:migrate_status
+call "%~dp0scripts\win\migrate.bat" status
+exit /b %ERRORLEVEL%
+
+:migrate_version
+call "%~dp0scripts\win\migrate.bat" version
+exit /b %ERRORLEVEL%
+
+:migrate_up_to
+call "%~dp0scripts\win\migrate.bat" up-to %~2
+exit /b %ERRORLEVEL%
+
+:migrate_down_to
+call "%~dp0scripts\win\migrate.bat" down-to %~2
 exit /b %ERRORLEVEL%
 
 :create_migration
@@ -140,5 +177,5 @@ call "%~dp0bin\scripts\service_stop.bat"
 exit /b %ERRORLEVEL%
 
 :usage
-echo Usage: Makefile.bat ^<xml^|env^|key-generate-xml^|key-generate-env^|migrate^|create-migration^|seed^|seed-adhoc^|test^|lint^|fmt^|run^|build^|build-dist^|service-install^|service-uninstall^|service-start^|service-stop^> [name]
+echo Usage: Makefile.bat ^<xml^|env^|key-generate-xml^|key-generate-env^|migrate^|migrate-up^|migrate-down^|migrate-reset^|migrate-refresh^|migrate-status^|migrate-version^|migrate-up-to^|migrate-down-to^|create-migration^|seed^|seed-adhoc^|test^|lint^|fmt^|run^|build^|build-dist^|service-install^|service-uninstall^|service-start^|service-stop^> [name]
 exit /b 1

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/fufikcfg/scheduler/internal/config"
@@ -14,31 +15,86 @@ import (
 )
 
 const (
-	schemaTable = "goose_db_version"
-	seedTable   = "goose_seed_version"
+	schemaTable  = "goose_db_version"
+	seedTable    = "goose_seed_version"
+	migrateUsage = "usage: migrate <up|down|reset|refresh|status|version> | migrate <up-to|down-to> <version>"
 )
 
 func runMigrate(args []string) error {
-	if len(args) == 0 {
-		return fmt.Errorf("usage: migrate up")
+	action, version, err := parseMigrateArgs(args)
+	if err != nil {
+		return err
 	}
-	switch args[0] {
-	case "up":
+	if action == "up" {
 		return Up()
+	}
+	return runSchemaMigration(action, version)
+}
+
+func parseMigrateArgs(args []string) (action string, version int64, err error) {
+	if len(args) == 0 {
+		return "", 0, fmt.Errorf("%s", migrateUsage)
+	}
+
+	action = args[0]
+	switch action {
+	case "up", "down", "reset", "refresh", "status", "version":
+		if len(args) != 1 {
+			return "", 0, fmt.Errorf("%s", migrateUsage)
+		}
+		return action, 0, nil
+	case "up-to", "down-to":
+		if len(args) != 2 {
+			return "", 0, fmt.Errorf("%s", migrateUsage)
+		}
+		version, err = strconv.ParseInt(args[1], 10, 64)
+		if err != nil || version < 0 {
+			return "", 0, fmt.Errorf("migration version must be a non-negative integer")
+		}
+		return action, version, nil
 	default:
-		return fmt.Errorf("unknown migrate command %q (want: up)", args[0])
+		return "", 0, fmt.Errorf("unknown migrate command %q (want: up, down, reset, refresh, status, version, up-to, down-to)", action)
 	}
 }
 
 func Up() error {
+	return runSchemaMigration("up", 0)
+}
+
+func runSchemaMigration(action string, version int64) error {
 	return withDB(func(db *sql.DB) error {
 		goose.SetTableName(schemaTable)
 		goose.SetBaseFS(migrations.SchemaFS)
 		if err := goose.SetDialect("postgres"); err != nil {
 			return fmt.Errorf("set dialect: %w", err)
 		}
-		if err := goose.Up(db, "."); err != nil {
-			return fmt.Errorf("migrate up: %w", err)
+
+		var err error
+		switch action {
+		case "up":
+			err = goose.Up(db, ".")
+		case "down":
+			err = goose.Down(db, ".")
+		case "reset":
+			err = goose.Reset(db, ".")
+		case "refresh":
+			if err = goose.Reset(db, "."); err == nil {
+				err = goose.Up(db, ".")
+			}
+		case "status":
+			err = goose.Status(db, ".")
+		case "version":
+			current := goose.Version(db, ".")
+			_, err = fmt.Printf("current migration version: %d\n", current)
+		case "up-to":
+			err = goose.UpTo(db, ".", version)
+		case "down-to":
+			err = goose.DownTo(db, ".", version)
+		default:
+			return fmt.Errorf("unknown migrate command %q", action)
+		}
+		if err != nil {
+			return fmt.Errorf("migrate %s: %w", action, err)
 		}
 		return nil
 	})

@@ -11,8 +11,12 @@ if [[ -f "$PROJECT_ROOT/.env" ]]; then
   set +a
 fi
 
+if [[ $# -eq 0 ]]; then
+  set -- up
+fi
+
 if [[ "${APP_BIN:-binary}" == "service" ]]; then
-  go run -tags service "$PROJECT_ROOT/cmd/schedulerapp" migrate up
+  go run -tags service "$PROJECT_ROOT/cmd/schedulerapp" migrate "$@"
 else
-  go run "$PROJECT_ROOT/cmd/schedulerapp" migrate up
+  go run "$PROJECT_ROOT/cmd/schedulerapp" migrate "$@"
 fi

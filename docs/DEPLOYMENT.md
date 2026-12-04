@@ -274,14 +274,30 @@ make create-migration name=create_name_table   # или: ./scripts/linux/create_
 ```
 
 ```bash
-make migrate
-# эквивалент (режим из APP_BIN):
+make migrate                  # применить все новые миграции; алиас make migrate-up
+make migrate-down             # откатить одну последнюю миграцию
+make migrate-reset            # откатить все миграции
+make migrate-refresh          # reset + up: пересоздать схему заново
+make migrate-status           # состояние всех миграций
+make migrate-version          # текущая версия схемы
+make migrate-up-to version=20260804172809
+make migrate-down-to version=20260804172809
+
+# Windows-аналоги:
+# Makefile.bat migrate-up / migrate-down / migrate-reset / migrate-refresh
+# Makefile.bat migrate-status / migrate-version
+# Makefile.bat migrate-up-to 20260804172809
+# Makefile.bat migrate-down-to 20260804172809
+
+# Напрямую, режим из APP_BIN:
 go run ./cmd/schedulerapp migrate up
-# или уже собранным бинарником:
-./bin/scheduler migrate up
+# Или уже собранным бинарником:
+./bin/scheduler migrate status
 ```
 
-`migrate` — единственная подкоманда: применяет все неприменённые миграции из `internal/migrations/` (таблица версий `goose_db_version`). Обратного `down` нет: для отката восстанавливайте БД из бэкапа.
+Подкоманды бинарника: `migrate up|down|reset|refresh|status|version` и `migrate up-to|down-to <version>`. Все они используют миграции из `internal/migrations/` и таблицу версий `goose_db_version`; `up-to`/`down-to` включают указанную версию в диапазон.
+
+**Перед `down`, `down-to`, `reset` и `refresh` сделайте бэкап:** goose Down-миграции могут удалить таблицы и данные. `refresh` пересоздаёт только схему, общий seed и adhoc-наборы автоматически не применяет.
 
 Тестовые данные отделены от схемы (`internal/migrations/seed/`, таблица версий `goose_seed_version`) и накатываются только по явной команде:
 
@@ -295,7 +311,10 @@ make seed          # ./bin/scheduler seed — тестовые задачи test
 
 ```bash
 make seed-adhoc name=fix_tasks       # или: go run ./cmd/schedulerapp seed:adhoc fix_tasks
+make seed-adhoc name=py_tasks        # Linux soak-тест Python-задач
+make seed-adhoc name=py_tasks_windows # soak-тест Windows service
 # Windows: Makefile.bat seed-adhoc fix_tasks
+# Windows: Makefile.bat seed-adhoc py_tasks_windows
 ```
 
 База `DB_NAME` должна существовать заранее:

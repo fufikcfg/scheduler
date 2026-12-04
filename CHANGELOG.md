@@ -11,6 +11,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- Команды миграций `down`, `reset`, `refresh`, `status`, `version`, `up-to`, `down-to` и соответствующие цели `make` / `Makefile.bat`.
+- Windows-скрипт системных метрик и adhoc-набор `py_tasks_windows` для soak-теста Windows service.
+
+### Changed
+
+- В главную README добавлены команды управления миграциями и применения adhoc-наборов.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added

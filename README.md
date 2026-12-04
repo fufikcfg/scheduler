@@ -63,6 +63,57 @@ DB_PORT=5432
 Перед `migrate` должна существовать БД из `DB_NAME` (по умолчанию `scheduler`).  
 Пустые теги в `settings.xml` не затирают значения из `.env`.
 
+## Миграции и тестовые данные
+
+### Миграции схемы
+
+`make migrate` — сокращение для `make migrate-up`. Остальные команды:
+
+| Linux | Windows | Действие |
+|---|---|---|
+| `make migrate-up` | `Makefile.bat migrate-up` | Применить все новые миграции |
+| `make migrate-down` | `Makefile.bat migrate-down` | Откатить одну последнюю миграцию |
+| `make migrate-reset` | `Makefile.bat migrate-reset` | Откатить все миграции |
+| `make migrate-refresh` | `Makefile.bat migrate-refresh` | Откатить все миграции и применить их заново |
+| `make migrate-status` | `Makefile.bat migrate-status` | Показать состояние миграций |
+| `make migrate-version` | `Makefile.bat migrate-version` | Показать текущую версию схемы |
+
+До конкретной версии включительно:
+
+```bash
+make migrate-up-to version=20260804172809
+make migrate-down-to version=20260804172809
+```
+
+```bat
+Makefile.bat migrate-up-to 20260804172809
+Makefile.bat migrate-down-to 20260804172809
+```
+
+Те же действия доступны напрямую бинарнику: `scheduler migrate up|down|reset|refresh|status|version` и `scheduler migrate up-to|down-to <version>`.
+
+**Внимание:** `down`, `down-to`, `reset` и `refresh` выполняют goose Down-миграции и могут удалить таблицы вместе с данными. `refresh` пересоздаёт только схему; общий seed и adhoc-данные автоматически не применяет.
+
+### Seed и adhoc-данные
+
+Общий тестовый набор применяется через `make seed` / `Makefile.bat seed`. На проде его не запускайте.
+
+Разовые отладочные наборы лежат в `internal/migrations/seed/adhoc/` и применяются отдельно:
+
+```bash
+make seed-adhoc name=fix_tasks
+make seed-adhoc name=py_tasks
+make seed-adhoc name=py_tasks_windows
+```
+
+```bat
+Makefile.bat seed-adhoc fix_tasks
+Makefile.bat seed-adhoc py_tasks
+Makefile.bat seed-adhoc py_tasks_windows
+```
+
+Команда без имени выводит список доступных наборов. Файл выполняется в одной транзакции, не попадает в общий seed и не получает записи в таблице версий. Повторное применение безопасно только для идемпотентного SQL, например с `ON CONFLICT (name) DO NOTHING`.
+
 ## Сборка
 
 Режим задаётся в `.env` через `APP_BIN`:
@@ -119,7 +170,7 @@ bin\scripts\service_stop.bat
 bin\scripts\service_uninstall.bat
 ```
 
-Команды бинарника: `task list|get|create|update|delete|enable|disable|run`, `migrate up`, `seed`, `version` (или `--version`), `install`, `uninstall`, `start`, `stop`, `restart`. Команды `task` вызывают HTTP API уже запущенного процесса (`APP_SERVER_URL`, `APP_KEY`) и не поднимают второй планировщик.
+Команды бинарника: `task list|get|create|update|delete|enable|disable|run`, `migrate up|down|reset|refresh|status|version`, `migrate up-to|down-to <version>`, `seed`, `seed:adhoc`, `version` (или `--version`), `install`, `uninstall`, `start`, `stop`, `restart`. Команды `task` вызывают HTTP API уже запущенного процесса (`APP_SERVER_URL`, `APP_KEY`) и не поднимают второй планировщик.
 
 ## Переменные в `.env`
 

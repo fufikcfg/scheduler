@@ -25,7 +25,30 @@ key-generate-bat: key-generate-env
 key-generate: key-generate-env
 
 migrate:
-	@./scripts/linux/migrate.sh
+	@./scripts/linux/migrate.sh up
+
+migrate-up: migrate
+
+migrate-down:
+	@./scripts/linux/migrate.sh down
+
+migrate-reset:
+	@./scripts/linux/migrate.sh reset
+
+migrate-refresh:
+	@./scripts/linux/migrate.sh refresh
+
+migrate-status:
+	@./scripts/linux/migrate.sh status
+
+migrate-version:
+	@./scripts/linux/migrate.sh version
+
+migrate-up-to:
+	@./scripts/linux/migrate.sh up-to $(version)
+
+migrate-down-to:
+	@./scripts/linux/migrate.sh down-to $(version)
 
 create-migration:
 	@./scripts/linux/create_migration.sh $(name)
