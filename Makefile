@@ -76,4 +76,4 @@ build:
 	@./scripts/linux/build.sh
 
 build-dist:
-	@./scripts/linux/build_dist.sh $(VERSION)
+	@./scripts/linux/build_dist.sh "$(VERSION)" "$(STORAGE)"

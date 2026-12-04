@@ -139,7 +139,17 @@ call "%~dp0scripts\win\build.bat"
 exit /b %ERRORLEVEL%
 
 :build_dist
-call "%~dp0scripts\win\build_dist.bat" %~2
+set "BUILD_DIST_VERSION=%~2"
+if not "%~3"=="" set "STORAGE=%~3"
+
+:build_dist_collect_storage
+if "%~4"=="" goto build_dist_run
+set "STORAGE=%STORAGE%,%~4"
+shift
+goto build_dist_collect_storage
+
+:build_dist_run
+call "%~dp0scripts\win\build_dist.bat" "%BUILD_DIST_VERSION%" "%STORAGE%"
 exit /b %ERRORLEVEL%
 
 :service_install

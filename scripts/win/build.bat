@@ -14,18 +14,18 @@ if not exist "%ENV_SRC%" if not exist "%XML_SRC%" (
     echo No settings found. Run: Makefile.bat xml and/or Makefile.bat env
     exit /b 1
 )
-if not exist "%ENV_SRC%" (
-    echo .env not found — copying example for APP_BIN detection
-    copy /Y "%PROJECT_ROOT%\settings\.env.example" "%ENV_SRC%" >nul
-)
-if not exist "%XML_SRC%" (
-    echo settings.xml not found — copying example
-    copy /Y "%PROJECT_ROOT%\settings\settings.xml.example" "%XML_SRC%" >nul
-)
 
-set "APP_BIN="
-for /f "usebackq eol=# tokens=1,* delims==" %%A in ("%ENV_SRC%") do (
-    if /I "%%A"=="APP_BIN" set "APP_BIN=%%B"
+if exist "%ENV_SRC%" (
+    for /f "usebackq eol=# tokens=1,* delims==" %%A in ("%ENV_SRC%") do (
+        if /I "%%A"=="APP_BIN" set "APP_BIN=%%B"
+    )
+)
+if not defined APP_BIN if exist "%XML_SRC%" (
+    for /f "tokens=*" %%L in ('findstr /C:"<APP_BIN>" "%XML_SRC%"') do (
+        if not defined APP_BIN (
+            for /f "tokens=2 delims=<>" %%A in ("%%L") do set "APP_BIN=%%A"
+        )
+    )
 )
 
 if /I not "!APP_BIN!"=="service" if /I not "!APP_BIN!"=="binary" (
@@ -49,9 +49,19 @@ if /I "!APP_BIN!"=="service" (
 )
 if errorlevel 1 exit /b 1
 
-copy /Y "%ENV_SRC%" "%OUT_DIR%\.env" >nul
-if errorlevel 1 exit /b 1
-copy /Y "%XML_SRC%" "%OUT_DIR%\settings.xml" >nul
+del /q "%OUT_DIR%\.env" "%OUT_DIR%\settings.xml" 2>nul
+if exist "%ENV_SRC%" (
+    copy /Y "%ENV_SRC%" "%OUT_DIR%\.env" >nul
+    if errorlevel 1 exit /b 1
+    echo Copied %OUT_DIR%\.env
+)
+if exist "%XML_SRC%" (
+    copy /Y "%XML_SRC%" "%OUT_DIR%\settings.xml" >nul
+    if errorlevel 1 exit /b 1
+    echo Copied %OUT_DIR%\settings.xml
+)
+if exist "%OUT_DIR%\storage" rmdir /s /q "%OUT_DIR%\storage"
+xcopy /E /I /Y "%PROJECT_ROOT%\storage" "%OUT_DIR%\storage\" >nul
 if errorlevel 1 exit /b 1
 
 if /I "!APP_BIN!"=="service" (
@@ -68,6 +78,4 @@ if /I "!APP_BIN!"=="service" (
 )
 
 echo Built %OUT_BIN% ^(mode: !APP_BIN!, version: !BUILD_VERSION!^)
-echo Copied %OUT_DIR%\.env
-echo Copied %OUT_DIR%\settings.xml
 exit /b 0
