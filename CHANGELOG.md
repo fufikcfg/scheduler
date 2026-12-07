@@ -11,6 +11,17 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-07
+
+### Added
+
+- В Windows-бинарники встраиваются `FileVersion`, `ProductVersion`, `ProductName` и другие поля `VERSIONINFO` через `goversioninfo`.
+
+### Changed
+
+- Примеры конфигурации синхронизированы с действующими настройками graceful shutdown и удержания логов.
+- Сгенерированный `resource_windows_amd64.syso` удаляется сразу после Windows-сборки.
+
 ## [0.1.0] - 2026-12-04
 
 ### Added
@@ -41,5 +52,6 @@
 - Windows service явно переключается в каталог приложения, shell-вывод очищается до валидного UTF-8.
 - `heartbeat.py` работает на Windows без `os.getloadavg`; Windows adhoc-задачи запускают Python с `-X utf8`.
 
-[Unreleased]: https://github.com/fufikcfg/scheduler/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/fufikcfg/scheduler/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/fufikcfg/scheduler/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/fufikcfg/scheduler/releases/tag/v0.1.0

@@ -35,6 +35,12 @@ jobs:
           rm -rf "$root/dist"
           mkdir -p "$stage/linux" "$stage/windows" "$stage/windows-service/scripts" "$root/dist"
 
+          metadata_version="$(sed -n 's/^[[:space:]]*"ProductVersion": "\([^"]*\)".*/\1/p' "$root/versioninfo.json")"
+          if [[ "$metadata_version" != "$version" ]]; then
+            echo "versioninfo.json ProductVersion ($metadata_version) does not match tag version ($version)" >&2
+            exit 1
+          fi
+
           resource="$root/cmd/schedulerapp/resource_windows_amd64.syso"
           trap 'rm -f "$resource"' EXIT
           go tool goversioninfo -64 \
