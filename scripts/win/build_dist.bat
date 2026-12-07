@@ -44,12 +44,23 @@ del /q "%OUT_DIR%\service_*.bat" 2>nul
 if exist "%OUT_DIR%\scripts" rmdir /s /q "%OUT_DIR%\scripts"
 
 cd /d "%PROJECT_ROOT%"
+set "RESOURCE_SYSO=%PROJECT_ROOT%\cmd\schedulerapp\resource_windows_amd64.syso"
+call "%SCRIPTS_DIR%versioninfo.bat" "!VERSION!"
+if errorlevel 1 (
+    del /q "%RESOURCE_SYSO%" 2>nul
+    exit /b 1
+)
+
 if /I "!APP_BIN!"=="service" (
     go build -tags service -ldflags "-X github.com/fufikcfg/scheduler/internal/transport/cli.Version=!VERSION!" -o "%OUT_BIN%" "%PROJECT_ROOT%\cmd\schedulerapp"
 ) else (
     go build -ldflags "-X github.com/fufikcfg/scheduler/internal/transport/cli.Version=!VERSION!" -o "%OUT_BIN%" "%PROJECT_ROOT%\cmd\schedulerapp"
 )
-if errorlevel 1 exit /b 1
+if errorlevel 1 (
+    del /q "%RESOURCE_SYSO%" 2>nul
+    exit /b 1
+)
+del /q "%RESOURCE_SYSO%" 2>nul
 
 del /q "%OUT_DIR%\.env" "%OUT_DIR%\settings.xml" 2>nul
 if exist "%ENV_SRC%" (

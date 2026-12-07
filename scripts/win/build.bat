@@ -42,12 +42,23 @@ for /f "usebackq delims=" %%V in (`call "%SCRIPTS_DIR%version.bat" "%~1"`) do se
 if "!BUILD_VERSION!"=="" set "BUILD_VERSION=snapshot"
 
 cd /d "%PROJECT_ROOT%"
+set "RESOURCE_SYSO=%PROJECT_ROOT%\cmd\schedulerapp\resource_windows_amd64.syso"
+call "%SCRIPTS_DIR%versioninfo.bat" "!BUILD_VERSION!"
+if errorlevel 1 (
+    del /q "%RESOURCE_SYSO%" 2>nul
+    exit /b 1
+)
+
 if /I "!APP_BIN!"=="service" (
     go build -tags service -ldflags "-X github.com/fufikcfg/scheduler/internal/transport/cli.Version=!BUILD_VERSION!" -o "%OUT_BIN%" "%PROJECT_ROOT%\cmd\schedulerapp"
 ) else (
     go build -ldflags "-X github.com/fufikcfg/scheduler/internal/transport/cli.Version=!BUILD_VERSION!" -o "%OUT_BIN%" "%PROJECT_ROOT%\cmd\schedulerapp"
 )
-if errorlevel 1 exit /b 1
+if errorlevel 1 (
+    del /q "%RESOURCE_SYSO%" 2>nul
+    exit /b 1
+)
+del /q "%RESOURCE_SYSO%" 2>nul
 
 del /q "%OUT_DIR%\.env" "%OUT_DIR%\settings.xml" 2>nul
 if exist "%ENV_SRC%" (

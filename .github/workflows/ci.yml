@@ -63,6 +63,16 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           set -euo pipefail
+          resource="cmd/schedulerapp/resource_windows_amd64.syso"
+          trap 'rm -f "$resource"' EXIT
+          go tool goversioninfo -64 \
+            -o "$resource" \
+            -file-version 0.0.0 \
+            -product-version 0.0.0 \
+            versioninfo.json
+
           GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/scheduler ./cmd/schedulerapp
           GOOS=windows GOARCH=amd64 go build -trimpath -o /tmp/scheduler.exe ./cmd/schedulerapp
           GOOS=windows GOARCH=amd64 go build -trimpath -tags service -o /tmp/scheduler-service.exe ./cmd/schedulerapp
+          rm -f "$resource"
+          trap - EXIT

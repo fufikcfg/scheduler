@@ -35,9 +35,19 @@ jobs:
           rm -rf "$root/dist"
           mkdir -p "$stage/linux" "$stage/windows" "$stage/windows-service/scripts" "$root/dist"
 
+          resource="$root/cmd/schedulerapp/resource_windows_amd64.syso"
+          trap 'rm -f "$resource"' EXIT
+          go tool goversioninfo -64 \
+            -o "$resource" \
+            -file-version "${GITHUB_REF_NAME#v}" \
+            -product-version "${GITHUB_REF_NAME#v}" \
+            "$root/versioninfo.json"
+
           GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$ldflags" -o "$stage/linux/scheduler" ./cmd/schedulerapp
           GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$ldflags" -o "$stage/windows/scheduler.exe" ./cmd/schedulerapp
           GOOS=windows GOARCH=amd64 go build -trimpath -tags service -ldflags "$ldflags" -o "$stage/windows-service/scheduler.exe" ./cmd/schedulerapp
+          rm -f "$resource"
+          trap - EXIT
 
           for dir in linux windows windows-service; do
             cp settings/.env.example settings/settings.xml.example "$stage/$dir/"

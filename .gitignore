@@ -4,6 +4,7 @@
 # Binaries for programs and plugins
 *.exe
 *.exe~
+/cmd/schedulerapp/resource_windows_amd64.syso
 *.dll
 *.so
 *.dylib
