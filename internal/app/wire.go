@@ -68,8 +68,6 @@ func NewApp(ctx context.Context) (*App, error) {
 	heap := schedule.NewTaskQueue()
 	jobs := make(chan *domain.Task, cfg.App.JobBuffer)
 
-	// Исполнители регистрируются до сборки HTTP-модуля: модуль получает
-	// список допустимых типов для валидации поля type на уровне запроса.
 	registry := executor.NewRegistry()
 	allowedTypes := registerExecutors(registry, cfg.App, runtimeLog)
 
@@ -148,9 +146,6 @@ func registerByPolicy(registry *executor.Registry, policy executor.ExecutorsPoli
 	return types
 }
 
-// GracefulStopTimeout — потолок ожидания graceful stop: HTTP-таймаут сервера
-// плюс grace-период выполняющихся задач и запас 5 секунд. Одна точка расчёта
-// для binary-режима (App.Close) и service-режима (Stop службы Windows).
 func GracefulStopTimeout(cfg config.Config) time.Duration {
 	return cfg.Server.ShutdownTimeout + cfg.App.ShutdownGrace + 5*time.Second
 }

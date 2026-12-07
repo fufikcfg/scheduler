@@ -9,7 +9,7 @@ import (
 
 func main() {
 	if err := launcher.Main(); err != nil {
-		fmt.Fprintf(os.Stderr, "%v\n", err)
+		_, _ = fmt.Fprintf(os.Stderr, "%v\n", err)
 		os.Exit(1)
 	}
 }
